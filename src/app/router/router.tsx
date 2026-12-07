@@ -60,7 +60,10 @@ export const router = createHashRouter([
         ],
       },
 
-      ...['imagens', 'combate', 'mapas'].map((path) => ({
+      { path: 'combate', lazy: async () => ({ Component: (await import('@/modules/combat/CombatsPage')).CombatsPage }) },
+      { path: 'combate/:id', lazy: async () => ({ Component: (await import('@/modules/combat/CombatPage')).CombatPage }) },
+
+      ...['imagens', 'mapas'].map((path) => ({
         path: `${path}/*`,
         lazy: async () => ({ Component: (await import('@/modules/planned/PlannedModulePage')).PlannedModulePage }),
       })),

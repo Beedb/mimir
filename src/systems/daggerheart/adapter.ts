@@ -20,6 +20,8 @@ export const daggerheart: SystemAdapter = {
   status: 'ativo',
   accent: 'var(--color-gold)',
   creature: { type: 'adversario', levelField: 'patamar', levelLabel: 'Patamar', kindField: 'tipoAdversario' },
+  // Sem rolagem de iniciativa definida: o combate usa ordem livre por padrão.
+  combat: { trackers: ['pv', 'fadiga'], stats: ['dificuldade', 'limiares'] },
 
   // Atributos e recursos da ficha só serão definidos com o suporte a personagens.
   attributes: [],

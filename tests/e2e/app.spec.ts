@@ -9,8 +9,8 @@ test('carrega o painel e navega para o armário', async ({ page }) => {
 });
 
 test('módulo planejado mostra o aviso de construção', async ({ page }) => {
-  await page.goto('./#/combate');
-  await expect(page.getByText(/Fase 7/).first()).toBeVisible();
+  await page.goto('./#/mapas');
+  await expect(page.getByText(/Fase 8/).first()).toBeVisible();
 });
 
 test('cria um pacote pelo modelo T20 e ele persiste após recarregar', async ({ page }) => {

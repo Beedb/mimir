@@ -27,8 +27,12 @@ As tabelas do banco para essas fases já existem.
 - Geradores: listas de nomes, eventos, ganchos etc. não vêm prontas (não inventamos conteúdo); crie ou importe as
   suas. Geradores de tabela dependem das tabelas do pacote ("Tesouros" procura títulos com "tesouro";
   "Recompensas", riquezas/itens/poções/itens mágicos). "Artefatos" procura assuntos marcados como artefato.
-- Encontros: o gerador sorteia criaturas por ND, tipo e etiqueta, sem cálculo de dificuldade do grupo — o
-  balanceamento e a integração com o combate ficam para a fase 7.
+- Encontros: o gerador sorteia criaturas por ND, tipo e etiqueta, sem cálculo de dificuldade do grupo
+  (não há regra genérica confiável); "Iniciar combate" leva as criaturas sorteadas ao gerenciador.
+- Combate: "Anterior" volta o turno, mas não devolve rodadas já descontadas dos efeitos (use o histórico para
+  desfazer). Daggerheart não tem rolagem de iniciativa: o padrão é ordem livre. Sem mapa/VTT.
+- Combate: criaturas e NPCs entram com os valores do pacote/ficha (PV, PM, Defesa...); ataques e habilidades não
+  são automatizados — consulte o assunto pelo link do nome.
 - NPC gerado não recebe estatísticas: a ficha avançada é preenchida à mão ou copiada de uma ameaça do pacote.
 - Vínculo com o original: só as notas são do registro vinculado; para editar o resto, desvincule (vira cópia).
 - Regras de escolha na progressão (`choices`) ainda não são aplicadas automaticamente.

@@ -39,6 +39,6 @@ export const GENERATORS: GeneratorDef[] = [
   { id: 'ganchos', label: 'Ganchos', icon: 'link', description: 'Ganchos narrativos das suas listas.', source: { type: 'lista', list: 'ganchos', related: /ideia/i } },
   { id: 'itens', label: 'Itens', icon: 'sword', description: 'Itens sorteados dos assuntos dos pacotes, com filtros por tipo e campos.', source: { type: 'conteudo', types: /item|arma|armadura|equip|po[cç]/i } },
   { id: 'artefatos', label: 'Artefatos', icon: 'eyeOfMimir', description: 'Itens marcados como artefato nos pacotes.', source: { type: 'conteudo', types: /item|arma|armadura/i, any: 'artefato' } },
-  { id: 'encontros', label: 'Encontros', icon: 'swords', description: 'Criaturas dos pacotes por nível de desafio, tipo e etiqueta. O balanceamento automático chega com o combate (fase 7).', source: { type: 'encontro' } },
+  { id: 'encontros', label: 'Encontros', icon: 'swords', description: 'Criaturas dos pacotes por nível de desafio, tipo e etiqueta. Sem balanceamento automático; “Iniciar combate” leva o encontro ao gerenciador.', source: { type: 'encontro' } },
   { id: 'combinacao', label: 'Combinação livre', icon: 'merge', description: 'Modelo próprio que mistura suas listas e rolagens, ex.: "{Nomes} chega com {1d4} notícias".', source: { type: 'combinacao' } },
 ];

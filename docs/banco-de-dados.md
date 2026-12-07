@@ -31,7 +31,8 @@ uma nova com `stores` e, se preciso, `upgrade`. Todo registro tem `id`, `created
 | `preparations` | preparações de sessão (texto livre, agenda, eventos, NPCs, encontros, informações-chave) |
 | `randomLists` | listas aleatórias pessoais com pesos (nomes, eventos, ganchos…) |
 | `generated` | resultados de geradores salvos na biblioteca pessoal |
-| `sheets`, `enemies`, `images`, `maps`, `combats` | reservadas para as próximas fases (inimigos usam `npcs` com `kind: inimigo`) |
+| `combats` | combates (fase 7): combatentes, ordem, rodada, efeitos e registro |
+| `sheets`, `enemies`, `images`, `maps` | reservadas para as próximas fases (inimigos usam `npcs` com `kind: inimigo`) |
 
 Versão 2 do esquema: adicionou `documentVersions`, `documentTexts`, `folders` e novos índices em
 `documents`/`annotations`. O backup tem o grupo **documentos**, que leva junto versões, textos, anotações,

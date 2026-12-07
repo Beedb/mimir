@@ -77,6 +77,19 @@ export interface SystemAdapter {
    * `levelField`: campo de nível de desafio (ND, patamar…); `kindField`: campo de tipo da criatura.
    */
   creature?: { type: string; levelField?: string; levelLabel?: string; kindField?: string };
+  /**
+   * Gerenciador de combate. Ausente: ordem livre e recursos informados à mão.
+   * - `initiative.roll`: dado da rolagem (somado ao bônus); `creatureField`: campo da
+   *   criatura com o bônus; `skill`: perícia da ficha com o bônus.
+   * - `trackers`: campos numéricos da criatura acompanhados (PV, PM, Fadiga…); para
+   *   personagens são usados os recursos da ficha (`resources`).
+   * - `stats`: campos da criatura exibidos como referência (Defesa, Dificuldade…).
+   */
+  combat?: {
+    initiative?: { roll: string; creatureField?: string; skill?: string };
+    trackers: string[];
+    stats?: string[];
+  };
 }
 
 // ---------- Personagens ----------

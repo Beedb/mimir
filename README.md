@@ -52,6 +52,10 @@ npm run test:e2e   # testes de ponta a ponta (Playwright)
   ocorrências, missões, ganchos, itens, artefatos, encontros e combinação livre) usando só tabelas e assuntos
   dos pacotes e suas listas pessoais; resultados temporários que podem ser salvos; preparação de sessão com
   editor livre e modelos (agenda, eventos, NPCs, encontros, informações-chave) ligada à campanha e à sessão.
+- **Combate** (`#/combate`): gerenciador sem mapa — iniciativa (rolada, manual ou ordem livre), turnos e
+  rodadas, PV/PM/fadiga com dano, cura e temporário (aceita fórmulas), condições dos pacotes e efeitos com
+  duração, fora de combate/oculto, registro, combatentes de fichas (sincronização opcional), NPCs, criaturas
+  dos pacotes ou avulsos; encontros do gerador viram combate com um clique.
 - **Configurações**: aparência/temas, acessibilidade, pesquisa, arquivos, regras, documentos, armazenamento.
 - **Dados**: backup completo/seletivo com checksum, restauração com análise de conflitos e backup de segurança,
   histórico com desfazer, armazenamento persistente.

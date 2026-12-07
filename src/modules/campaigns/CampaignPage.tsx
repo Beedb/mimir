@@ -9,7 +9,7 @@ import { deleteCampaign } from '@/core/campaigns/repository';
 import { CAMPAIGN_STATUS_LABEL, CAMPAIGN_TABS, type CampaignTabId } from '@/core/campaigns/types';
 import { notify } from '@/core/notifications/notify';
 import { resolveSystem } from '@/systems/registry';
-import { Badge, Button, EmptyState, MarkdownField, Tabs } from '@/shared/components/uiAll';
+import { Badge, Button, ButtonLink, EmptyState, MarkdownField, Tabs } from '@/shared/components/uiAll';
 import { NpcList } from '@/modules/npcs/components/NpcList';
 import { downloadCampaign } from './CampaignsPage';
 import { useCampaign, type CampaignCtx } from './useCampaign';
@@ -81,6 +81,9 @@ export function CampaignPage() {
           </div>
         </div>
         <div className={s.actions}>
+          <ButtonLink icon="swords" to={`/combate?campanha=${c.id}`}>
+            Combates
+          </ButtonLink>
           <Button icon="layers" onClick={() => setLayoutOpen(true)}>
             Organizar abas
           </Button>

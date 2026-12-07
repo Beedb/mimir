@@ -33,4 +33,9 @@ levar para outra é sempre uma cópia (total ou seletiva), para nunca alterar a 
 notas; desvincular congela os dados atuais numa cópia independente.
 
 **ADR‑14 — Geradores sem conteúdo inventado.** Geradores usam apenas tabelas e assuntos dos pacotes e listas do
-próprio usuário; resultados são temporários até serem salvos. Balanceamento de encontros aguarda o combate (fase 7).
+próprio usuário; resultados são temporários até serem salvos. Encontros não têm balanceamento automático (sem regra genérica confiável); podem virar combate com um clique.
+
+**ADR‑15 — Combate genérico, regras vindas do sistema.** O motor de combate (`src/core/combat/engine.ts`) é puro e
+não conhece regras: iniciativa (fórmula e campo), recursos rastreados e estatísticas exibidas vêm do adaptador
+(`adapter.combat`), das fichas e dos pacotes. Sistemas sem rolagem de iniciativa usam ordem livre. A sincronização
+com a ficha é opcional por combatente e grava apenas recursos (atual/temporário) e condições.

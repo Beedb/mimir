@@ -22,6 +22,7 @@ export const tormenta20: SystemAdapter = {
   accent: 'var(--color-crimson)',
   character: tormenta20Character,
   creature: { type: 'ameaca', levelField: 'nd', levelLabel: 'ND', kindField: 'tipoCriatura' },
+  combat: { initiative: { roll: '1d20', creatureField: 'iniciativa', skill: 'Iniciativa' }, trackers: ['pv', 'pm'], stats: ['defesa'] },
 
   attributes: [
     { id: 'for', label: 'Força', abbr: 'FOR' },

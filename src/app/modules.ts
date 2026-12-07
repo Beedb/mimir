@@ -74,7 +74,7 @@ export const MODULES: ModuleInfo[] = [
     path: '/combate',
     icon: 'swords',
     description: 'Gerenciador de combate (sem VTT).',
-    status: 'planejado',
+    status: 'disponivel',
     phase: 7,
     group: 'mestre',
     planned: ['Iniciativa, turnos e rodadas', 'PV, condições, efeitos e duração', 'Sincronização configurável com fichas', 'Gerador de encontros por sistema'],
