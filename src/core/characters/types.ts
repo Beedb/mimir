@@ -1,0 +1,142 @@
+/**
+ * Personagens e modelos. O registro é agnóstico de sistema; o significado de
+ * atributos, perícias e recursos vem do adaptador e dos pacotes do sistema.
+ */
+import type { BaseRecord } from '@/core/database/types';
+
+export type ModifierOp = 'add' | 'mul' | 'set' | 'min' | 'max';
+
+/** Referência a um assunto de pacote (uid = "pacote:entrada"), com o nome guardado para exibição. */
+export interface ContentRef {
+  uid: string;
+  name: string;
+}
+
+export interface ClassLevel extends ContentRef {
+  levels: number;
+}
+
+export interface InventoryItem {
+  id: string;
+  uid?: string;
+  name: string;
+  /** Tipo do assunto de origem (arma, armadura, item…) ou "outro". */
+  kind: string;
+  qty: number;
+  /** Espaços por unidade. */
+  slots: number;
+  equipped: boolean;
+  /** Usos/cargas restantes (munição, consumíveis); null quando não se aplica. */
+  charges?: number | null;
+  durability?: string;
+  notes?: string;
+  /** Cópia dos campos estruturados do assunto no momento da inclusão. */
+  fields?: Record<string, string | number | boolean | string[]>;
+}
+
+export interface CharacterAbility {
+  id: string;
+  uid?: string;
+  name: string;
+  /** Ex.: "Poder de combate", "Raça", "Origem". */
+  source?: string;
+  level?: number;
+  notes?: string;
+}
+
+export interface CharacterSpell {
+  id: string;
+  uid?: string;
+  name: string;
+  circle?: number;
+  notes?: string;
+}
+
+export interface CharacterModifier {
+  id: string;
+  /** Chave afetada: derivado (ex.: "defesa") ou "pericias.<id>". */
+  target: string;
+  op: ModifierOp;
+  value: string;
+  condition?: string;
+  source: string;
+}
+
+export interface CharacterCondition {
+  id: string;
+  name: string;
+  uid?: string;
+  note?: string;
+}
+
+export interface Milestone {
+  id: string;
+  text: string;
+  at: string;
+}
+
+export type SheetTemplate = 'padrao' | 'combate' | 'exploracao' | 'consulta' | 'personalizado';
+
+export interface SheetLayoutBlock {
+  id: string;
+  hidden?: boolean;
+  /** Largura em colunas de uma grade de 6. */
+  size: 2 | 3 | 4 | 6;
+}
+
+export interface SheetLayout {
+  template: SheetTemplate;
+  blocks: SheetLayoutBlock[];
+}
+
+export interface CharacterRecord extends BaseRecord {
+  /** "character" para personagens, "template" para modelos. */
+  kind: 'character' | 'template';
+  schemaVersion: 1;
+  system: string;
+  name: string;
+  player?: string;
+  concept?: string;
+  /** Data URL de imagem (opcional). */
+  portrait?: string;
+  campaignId?: string;
+
+  level: number;
+  xp: number;
+  progression: 'nivel' | 'xp' | 'marcos';
+  milestones: Milestone[];
+
+  race?: ContentRef;
+  origin?: ContentRef;
+  deity?: ContentRef;
+  classes: ClassLevel[];
+
+  /** Valores definidos na criação (pontos, rolagem ou livre). */
+  baseAttributes: Record<string, number>;
+  /** Bônus de raça e outros ajustes permanentes. */
+  attributeBonuses: Record<string, number>;
+  attributeMethod: 'pontos' | 'rolagem' | 'livre';
+
+  /** Chave: id do assunto da perícia no pacote. */
+  skills: Record<string, { trained: boolean; other?: number }>;
+  abilities: CharacterAbility[];
+  spells: CharacterSpell[];
+  inventory: InventoryItem[];
+  money: number;
+
+  resources: Record<string, { current: number; temp: number }>;
+  conditions: CharacterCondition[];
+  modifiers: CharacterModifier[];
+  /** Sobrescritas manuais de valores derivados. */
+  overrides: Record<string, number>;
+  /** Ids de problemas de validação liberados como exceção do mestre. */
+  exceptions: string[];
+
+  appearance?: string;
+  story: string;
+  notes: string;
+  layout: SheetLayout;
+}
+
+export const CHARACTER_FORMAT = 'mimir.character';
+export const CHARACTER_FORMAT_VERSION = 1;

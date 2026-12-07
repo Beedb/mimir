@@ -1,0 +1,386 @@
+/**
+ * Converte o compêndio de Daggerheart em Markdown (cofre do Obsidian) num pacote
+ * "mimir.package" para importar no armário.
+ *
+ * Uso: node scripts/obsidian-daggerheart.mjs "<pasta Daggerheart>" "<arquivo de saída .json>"
+ *
+ * O SUMÁRIO (0 - Sumario/Sumario.md) é o mapa do pacote: cada link vira um ou mais
+ * assuntos, na ordem do sumário. Links com âncora (#Título) viram um assunto por
+ * título; links sem âncora viram um assunto por nota. Notas dentro de Classes/,
+ * Ancestralidades/, Comunidades/ e Domínios/ entram mesmo sem link individual.
+ * Notas ainda não escritas são só listadas em "avisos" — o projeto pode ser
+ * convertido a qualquer momento, à medida que o compêndio cresce.
+ *
+ * O conteúdo é só lido; nada na pasta de origem é alterado. O pacote gerado
+ * contém o texto do seu material e é para uso pessoal — não o versione nem o
+ * publique junto com o app.
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+
+const ROOT = process.argv[2];
+const OUT = process.argv[3];
+if (!ROOT || !OUT) {
+  console.error('Uso: node scripts/obsidian-daggerheart.mjs "<pasta Daggerheart>" "<saida.json>"');
+  process.exit(1);
+}
+const VERSION = '0.1.0';
+const SUMARIO = '0 - Sumario/Sumario.md';
+
+// ---------------------------------------------------------------- utilidades
+const has = (rel) => existsSync(join(ROOT, rel));
+const read = (rel) => readFileSync(join(ROOT, rel), 'utf8').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+const listMd = (relDir) =>
+  has(relDir)
+    ? readdirSync(join(ROOT, relDir))
+        .filter((f) => f.endsWith('.md') && statSync(join(ROOT, relDir, f)).isFile())
+        .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+        .map((f) => `${relDir}/${f}`)
+    : [];
+const noAccents = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = (s) => noAccents(s).toLowerCase().replace(/[*_`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function slug(s, max = 100) {
+  const v = noAccents(s).toLowerCase().replace(/&/g, ' e ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return (v || 'item').slice(0, max).replace(/-+$/g, '');
+}
+const plain = (s) =>
+  s
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`>#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+function truncate(s, n) {
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), n - 20))}…`;
+}
+
+/** Converte particularidades do Obsidian para Markdown comum. */
+function cleanMd(text) {
+  let t = text;
+  t = t.replace(/^([ \t]*>[ \t]*)\[!\s*([^\]]*)\][+-]?[ \t]*(.*)$/gm, (_, q, inner, rest) => {
+    const isType = /^[A-Za-z]+$/.test(inner.trim());
+    const title = (isType ? rest : `${inner.trim()}${rest ? ` ${rest}` : ''}`).trim();
+    return title ? `${q}**${title}**\n${q.trimEnd()}` : q.trimEnd();
+  });
+  t = t.replace(/!\[\[[^\]]+\]\]/g, ''); // imagens embutidas: ainda não convertidas
+  t = t.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2');
+  t = t.replace(/\[\[([^\]]+)\]\]/g, (_, a) => (a.includes('#') ? a.split('#').pop() : a));
+  t = t.replace(/\[([^\]]+)\]\(<[^>]*>\)/g, '$1');
+  t = t.replace(/\[([^\]]+)\]\((?!https?:)[^)]*\.md[^)]*\)/g, '$1');
+  t = t
+    .split('\n')
+    .map((l) => l.replace(/[ \t]+$/, ''))
+    .join('\n')
+    .replace(/^\^[A-Za-z0-9-]+[ \t]*$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/(\n\s*---\s*)+$/, '')
+    .trim();
+  return t;
+}
+
+/** Divide uma nota em blocos por título (#), respeitando blocos de código. */
+function parseHeadings(md) {
+  const root = { level: 0, title: '', lines: [], children: [] };
+  const stack = [root];
+  let fence = false;
+  for (const line of md.split('\n')) {
+    if (/^\s*```/.test(line)) fence = !fence;
+    const m = !fence && line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (m) {
+      const node = { level: m[1].length, title: m[2].trim(), lines: [], children: [] };
+      while (stack.length > 1 && stack[stack.length - 1].level >= node.level) stack.pop();
+      stack[stack.length - 1].children.push(node);
+      stack.push(node);
+    } else stack[stack.length - 1].lines.push(line);
+  }
+  return root;
+}
+const nodeText = (n) => cleanMd(n.lines.join('\n'));
+function nodeFullMd(n, depth = 0) {
+  const own = n.lines.join('\n');
+  const kids = n.children.map((c) => `${'#'.repeat(Math.min(6, depth + 3))} ${c.title}\n${nodeFullMd(c, depth + 1)}`).join('\n\n');
+  return [own, kids].filter((x) => x.trim()).join('\n\n');
+}
+function toSections(node, used, depth = 1) {
+  return node.children.map((c) => {
+    let id = slug(c.title, 60);
+    let k = 2;
+    while (used.has(id)) id = `${slug(c.title, 56)}-${k++}`;
+    used.add(id);
+    const sec = { id, title: c.title.replace(/\*\*/g, '').slice(0, 300) };
+    if (depth >= 4) {
+      const content = cleanMd(nodeFullMd(c));
+      if (content) sec.content = content;
+      return sec;
+    }
+    const content = nodeText(c);
+    if (content) sec.content = content;
+    const subs = toSections(c, used, depth + 1);
+    if (subs.length) sec.sections = subs;
+    return sec;
+  });
+}
+function summaryOf(text) {
+  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const p = paras.find((x) => !/^(>|\||\*\s|-\s|!\[|\*\*[^*]+\*\*\s*$)/.test(x)) ?? paras.find((x) => x.startsWith('>'));
+  return p ? truncate(plain(p), 300) : undefined;
+}
+/** Campos estruturados lidos das linhas "- **Rótulo:** valor" (ficha de classe). */
+function fieldsFor(type, md) {
+  if (type !== 'classe') return undefined;
+  const get = (label) => md.match(new RegExp(`^-\\s+\\*\\*${label}:\\*\\*\\s*(.+)$`, 'mi'))?.[1].trim();
+  const fields = {};
+  const dom = get('Domínios');
+  if (dom) fields.dominios = dom.split(/\s+e\s+|,\s*/).map((x) => x.trim()).filter(Boolean);
+  const ev = Number(get('Evasão inicial'));
+  if (ev) fields.evasaoInicial = ev;
+  const pv = Number(get('Pontos de Vida iniciais'));
+  if (pv) fields.pvIniciais = pv;
+  const itens = get('Itens de classe');
+  if (itens) fields.itensDeClasse = itens;
+  return Object.keys(fields).length ? { fields } : undefined;
+}
+const findNode = (node, key) => {
+  for (const c of node.children) {
+    if (norm(c.title) === key) return c;
+    const f = findNode(c, key);
+    if (f) return f;
+  }
+  return null;
+};
+
+// ---------------------------------------------------------------- estrutura (igual ao adaptador)
+const SOURCE = 'lb';
+const categories = [
+  { id: 'introducao', name: 'Introdução', order: 5, icon: 'book' },
+  { id: 'preparando', name: 'Preparando-se para a Aventura', order: 10, icon: 'person' },
+  { id: 'criacao', name: 'Criação de Personagem', parent: 'preparando', order: 11 },
+  { id: 'dominios', name: 'Domínios', parent: 'preparando', order: 12 },
+  { id: 'classes', name: 'Classes', parent: 'preparando', order: 13 },
+  { id: 'ancestralidades', name: 'Ancestralidades', parent: 'preparando', order: 14 },
+  { id: 'comunidades', name: 'Comunidades', parent: 'preparando', order: 15 },
+  { id: 'jogando', name: 'Jogando Aventuras', order: 20, icon: 'dice' },
+  { id: 'mecanicas', name: 'Mecânicas Principais', parent: 'jogando', order: 21 },
+  { id: 'subindo-nivel', name: 'Subindo de Nível', parent: 'jogando', order: 22 },
+  { id: 'armas', name: 'Armas', parent: 'jogando', order: 23 },
+  { id: 'armaduras', name: 'Armaduras', parent: 'jogando', order: 24 },
+  { id: 'tesouro', name: 'Tesouro', parent: 'jogando', order: 25 },
+  { id: 'conduzindo', name: 'Conduzindo Aventuras', order: 30, icon: 'crown' },
+  { id: 'mecanicas-mestre', name: 'Mecânicas do Mestre', parent: 'conduzindo', order: 31 },
+  { id: 'sessoes-campanhas', name: 'Sessões e Campanhas', parent: 'conduzindo', order: 32 },
+  { id: 'adversarios-ambientes', name: 'Adversários e Ambientes', order: 40, icon: 'skull' },
+  { id: 'adversarios', name: 'Adversários', parent: 'adversarios-ambientes', order: 41 },
+  { id: 'ambientes', name: 'Ambientes', parent: 'adversarios-ambientes', order: 42 },
+  { id: 'cenarios', name: 'Cenários de Campanha', order: 50, icon: 'map' },
+  { id: 'apendice', name: 'Apêndice', order: 60, icon: 'scroll' },
+  { id: 'cartas-dominio', name: 'Cartas de Domínio', parent: 'apendice', order: 61 },
+];
+
+/** Pastas cujas notas individuais são assuntos tipados. */
+const TYPED_FOLDERS = [
+  { re: /^1 — [^/]+\/Classes\/(?!Classes\.md$)[^/]+\.md$/, type: 'classe', category: 'classes' },
+  { re: /^1 — [^/]+\/Ancestralidades\/(?!Ancestralidades\.md$)[^/]+\.md$/, type: 'ancestralidade', category: 'ancestralidades' },
+  { re: /^1 — [^/]+\/Comunidades\/(?!Comunidades\.md$)[^/]+\.md$/, type: 'comunidade', category: 'comunidades' },
+  { re: /^1 — [^/]+\/Domínios\/(?!Domínios\.md$)[^/]+\.md$/, type: 'dominio', category: 'dominios' },
+  { re: /^5 — [^/]+\/(?!Cenários de Campanha\.md$)[^/]+\.md$/, type: 'cenario', category: 'cenarios' },
+];
+
+/** Categoria e tipo de um link do sumário. */
+function classify(file, anchor) {
+  for (const t of TYPED_FOLDERS) if (t.re.test(file)) return { type: t.type, category: t.category };
+  const a = anchor ? norm(anchor) : '';
+  if (file.startsWith('0.5 ')) return { type: 'regra', category: 'introducao' };
+  if (file.startsWith('1 — ')) {
+    if (/\/Domínios\//.test(file)) return { type: 'regra', category: 'dominios' };
+    if (/\/Classes\//.test(file)) return { type: 'regra', category: 'classes' };
+    if (/\/Ancestralidades\//.test(file)) return { type: 'regra', category: 'ancestralidades' };
+    if (/\/Comunidades\//.test(file)) return { type: 'regra', category: 'comunidades' };
+    return { type: 'regra', category: 'criacao' };
+  }
+  if (file.startsWith('2 — ')) {
+    if (/Subindo de nível/.test(file)) return { type: 'regra', category: 'subindo-nivel' };
+    if (/\/Equipamento\//.test(file)) return { type: 'regra', category: a.startsWith('armadura') ? 'armaduras' : a.startsWith('arma') ? 'armas' : 'jogando' };
+    if (/Tesouro/.test(file)) return { type: 'regra', category: 'tesouro' };
+    if (a === 'condicoes') return { type: 'regra', category: 'mecanicas' };
+    return { type: 'regra', category: 'mecanicas' };
+  }
+  if (file.startsWith('3 — ')) return { type: 'regra', category: /Mecânicas do mestre/.test(file) ? 'mecanicas-mestre' : 'sessoes-campanhas' };
+  if (file.startsWith('4 — ')) {
+    if (/Fichas dos adversários/.test(file)) return { type: 'regra', category: 'adversarios' };
+    if (/Fichas dos ambientes/.test(file)) return { type: 'regra', category: 'ambientes' };
+    return { type: 'regra', category: 'adversarios-ambientes' };
+  }
+  if (file.startsWith('5 — ')) return { type: 'regra', category: 'cenarios' };
+  if (/Cartas de domínio/.test(file)) return { type: 'regra', category: 'cartas-dominio' };
+  return { type: 'regra', category: 'apendice' };
+}
+
+// ---------------------------------------------------------------- sumário
+if (!has(SUMARIO)) {
+  console.error(`Sumário não encontrado em ${join(ROOT, SUMARIO)}`);
+  process.exit(1);
+}
+const vaultPrefix = `${basename(ROOT)}/`;
+/** Links na ordem do sumário: { file, anchor, text, chapter, page }. Página: "[texto](<nota>) — p. 12". */
+const links = [];
+let chapter = '';
+for (const line of read(SUMARIO).split('\n')) {
+  const h1 = line.match(/^#\s+(.*)$/);
+  if (h1) chapter = plain(h1[1].replace(/\[\[([^\]]+)\]\]/g, '$1'));
+  for (const m of line.matchAll(/\[([^\]]+)\]\(<([^>]+)>\)(?:\s*—\s*p\.\s*(\d+))?/g)) {
+    let target = m[2];
+    if (target.startsWith(vaultPrefix)) target = target.slice(vaultPrefix.length);
+    const [file, anchor] = target.split('#');
+    links.push({ file, anchor: anchor?.trim() || undefined, text: m[1].trim(), chapter: titleChapter(chapter), page: m[3] ? Number(m[3]) : undefined });
+  }
+}
+function titleChapter(s) {
+  const m = s.match(/^CAPÍTULO\s+(\d+)\s+—\s+(.*)$/i);
+  if (!m) return s.charAt(0) + s.slice(1).toLowerCase();
+  const name = m[2].toLowerCase().replace(/(^|\s)(\S)/g, (_, sp, c) => sp + c.toUpperCase()).replace(/\b(De|Da|Do|Para|A|E)\b/g, (w) => w.toLowerCase());
+  return `Capítulo ${m[1]} — ${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+}
+
+// ---------------------------------------------------------------- assuntos
+const entries = [];
+const usedIds = new Set();
+const orderBy = new Map();
+const avisos = [];
+const seenFiles = new Set();
+
+function addEntry(e) {
+  let id = e.id ?? slug(e.title);
+  if (usedIds.has(id)) {
+    let k = 2;
+    while (usedIds.has(`${id}-${k}`)) k++;
+    id = `${id}-${k}`;
+  }
+  usedIds.add(id);
+  const order = (orderBy.get(e.category) ?? 0) + 1;
+  orderBy.set(e.category, order);
+  entries.push({
+    id,
+    type: e.type,
+    title: e.title.replace(/\*\*|__/g, '').trim().slice(0, 300),
+    category: e.category,
+    ...(e.summary ? { summary: e.summary } : {}),
+    sections: e.sections ?? [],
+    ...(e.mechanics ? { mechanics: e.mechanics } : {}),
+    references: [{ source: SOURCE, ...(e.chapter ? { chapter: e.chapter.slice(0, 200) } : {}), ...(e.page ? { page: e.page } : {}) }],
+    order,
+  });
+}
+
+function entryFromNode(node, base) {
+  const used = new Set();
+  const sections = [];
+  const intro = nodeText(node);
+  if (intro) {
+    used.add('descricao');
+    sections.push({ id: 'descricao', title: 'Descrição', content: intro });
+  }
+  sections.push(...toSections(node, used));
+  if (!sections.length) return false; // nota/título ainda sem texto
+  const mechanics = fieldsFor(base.type, nodeFullMd(node));
+  addEntry({ ...base, title: base.title ?? node.title, summary: summaryOf(intro || nodeFullMd(node)), sections, ...(mechanics ? { mechanics } : {}) });
+  return true;
+}
+
+/** Nota inteira: um assunto por título de nível 1 (ou um só, se não houver). */
+function wholeNote(rel, base, tree = parseHeadings(read(rel))) {
+  const h1 = tree.children.filter((c) => c.level === 1);
+  if (!h1.length) return entryFromNode({ ...tree, title: base.title ?? basename(rel, '.md') }, base) ? 1 : 0;
+  if (tree.lines.join('').trim()) h1[0].lines.unshift(...tree.lines);
+  let n = 0;
+  for (const node of h1) if (entryFromNode(node, { ...base, title: h1.length === 1 ? (base.title ?? node.title) : node.title })) n++;
+  return n;
+}
+
+// Agrupa os links por nota, preservando a ordem da primeira aparição.
+const byFile = new Map();
+for (const l of links) {
+  if (!byFile.has(l.file)) byFile.set(l.file, { file: l.file, chapter: l.chapter, text: l.text, anchors: [], whole: false });
+  const g = byFile.get(l.file);
+  if (l.anchor) g.anchors.push(l);
+  else {
+    g.whole = true;
+    g.page ??= l.page;
+  }
+}
+
+const process1 = (g) => {
+  if (seenFiles.has(g.file)) return;
+  seenFiles.add(g.file);
+  if (!has(g.file)) {
+    avisos.push(`nota ainda não existe: ${g.file}`);
+    return;
+  }
+  if (g.anchors.length) {
+    const tree = parseHeadings(read(g.file));
+    const found = g.anchors.map((a) => findNode(tree, norm(a.anchor)));
+    if (g.whole) {
+      // Link para a nota inteira + links para títulos dela: a nota inteira fica com
+      // o que sobra (abertura e títulos sem link próprio), sem repetir os títulos linkados.
+      const linked = new Set(found.filter(Boolean));
+      const prune = (n) => ({ ...n, children: n.children.filter((c) => !linked.has(c)).map(prune) });
+      const { type, category } = classify(g.file);
+      wholeNote(g.file, { type, category, chapter: g.chapter, page: g.page }, prune(tree));
+    }
+    for (const [i, a] of g.anchors.entries()) {
+      const linkedOthers = new Set(found.filter((n, j) => n && j !== i));
+      const pruneLinked = (n) => ({ ...n, children: n.children.filter((c) => !linkedOthers.has(c)).map(pruneLinked) });
+      const node = found[i] && pruneLinked(found[i]);
+      if (!node) {
+        avisos.push(`título "${a.anchor}" não encontrado em ${g.file}`);
+        continue;
+      }
+      const { type, category } = classify(g.file, a.anchor);
+      if (!entryFromNode(node, { type, category, chapter: g.chapter, page: a.page, title: node.title })) avisos.push(`título "${a.anchor}" ainda sem texto em ${g.file}`);
+    }
+    return;
+  }
+  const { type, category } = classify(g.file);
+  if (!wholeNote(g.file, { type, category, chapter: g.chapter, page: g.page, title: TYPED_FOLDERS.some((t) => t.re.test(g.file)) ? basename(g.file, '.md') : undefined })) avisos.push(`nota ainda sem texto: ${g.file}`);
+};
+
+for (const g of byFile.values()) {
+  process1(g);
+  // Pasta tipada: notas irmãs sem link próprio entram logo depois do índice.
+  const dir = dirname(g.file);
+  for (const rel of listMd(dir)) {
+    if (seenFiles.has(rel) || !TYPED_FOLDERS.some((t) => t.re.test(rel))) continue;
+    process1(byFile.get(rel) ?? { file: rel, chapter: g.chapter, anchors: [], whole: true });
+  }
+}
+
+// ---------------------------------------------------------------- pacote
+const now = new Date().toISOString();
+const pkg = {
+  format: 'mimir.package',
+  formatVersion: 1,
+  id: 'daggerheart-basico',
+  name: 'Daggerheart — Livro Básico',
+  system: 'daggerheart',
+  version: VERSION,
+  origin: 'official',
+  description: 'Livro Básico de Daggerheart (v1.1), convertido do compêndio pessoal em Markdown seguindo o sumário. Uso pessoal.',
+  sources: [{ id: SOURCE, title: 'Daggerheart — Livro Básico v1.1', abbreviation: 'LB', publisher: 'Darrington Press' }],
+  categories,
+  entries,
+  createdAt: now,
+  updatedAt: now,
+};
+
+mkdirSync(dirname(OUT), { recursive: true });
+writeFileSync(OUT, JSON.stringify(pkg));
+const porTipo = {};
+for (const e of entries) porTipo[e.type] = (porTipo[e.type] ?? 0) + 1;
+console.log(
+  JSON.stringify(
+    { arquivo: OUT, versao: VERSION, links: links.length, notasNoSumario: byFile.size, assuntos: entries.length, porTipo, pendentes: avisos.length, avisos: avisos.slice(0, 200) },
+    null,
+    1,
+  ),
+);

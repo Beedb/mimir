@@ -1,0 +1,124 @@
+.panel {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  width: min(360px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100vh - var(--topbar-height) - 2 * var(--space-4));
+  overflow: auto;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border-ornate);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: 90;
+}
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--gold);
+}
+.title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text);
+}
+.form {
+  display: flex;
+  gap: var(--space-2);
+}
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.preset {
+  padding: 2px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.preset:hover {
+  border-color: var(--gold);
+  color: var(--gold-strong);
+}
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+.result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: radial-gradient(circle at 20% 50%, var(--accent-soft), transparent 70%), var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.total {
+  font-family: var(--font-display);
+  font-size: var(--text-4xl);
+  font-weight: 700;
+  color: var(--gold-strong);
+  font-variant-numeric: tabular-nums;
+  min-width: 2ch;
+  text-align: center;
+  line-height: 1;
+}
+.detail {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.detail code {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+.max {
+  color: var(--success);
+  font-weight: 600;
+}
+.min {
+  color: var(--danger);
+  font-weight: 600;
+}
+.dropped {
+  text-decoration: line-through;
+  opacity: 0.5;
+}
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.history button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  padding: 4px var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+.history button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.history code {
+  font-family: var(--font-mono);
+}

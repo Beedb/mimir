@@ -1,0 +1,508 @@
+/**
+ * Fichas de Tormenta20.
+ *
+ * Interpreta os campos estruturados dos assuntos (raça, classe, perícia, arma…)
+ * e as fórmulas/tabelas do pacote. Nenhum número de regra fica aqui: sem pacote,
+ * os valores simplesmente não são calculados.
+ */
+import type { CharacterRecord } from '@/core/characters/types';
+import { findContent, findTable, parseNumber, type SystemRules } from '@/core/characters/systemRules';
+import { computeDerived, evaluate, worstState, type EvalContext, type Modifier } from '@/core/rules-engine';
+import type { Entry } from '@/core/packages/schema';
+import { normalizeSearch } from '@/shared/utilities/ids';
+import type {
+  AttributeDef,
+  CharacterSupport,
+  ClassFeature,
+  ClassSkillInfo,
+  ComputedSheet,
+  RaceBonusInfo,
+  SheetAttack,
+  SheetIssue,
+  SheetSkill,
+  SheetSpell,
+} from '../types';
+
+/** Fórmulas avaliadas por item (perícia, arma, magia) — fora do cálculo global. */
+const PER_ITEM = new Set(['valorPericia', 'bonusAtaque', 'bonusDano', 'custoMagia']);
+
+const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
+
+type Fields = Record<string, string | number | boolean | string[]>;
+const fieldsOf = (e: Entry | undefined): Fields => (e?.mechanics?.fields ?? {}) as Fields;
+const str = (v: unknown): string => (typeof v === 'string' ? v : Array.isArray(v) ? v.join(', ') : v == null ? '' : String(v));
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? [v] : []);
+
+export function attributeIdFromName(attrs: AttributeDef[], name: string): string | undefined {
+  const n = normalizeSearch(name.trim());
+  if (!n) return undefined;
+  return attrs.find((a) => normalizeSearch(a.label) === n || normalizeSearch(a.abbr) === n || normalizeSearch(a.label).startsWith(n))?.id;
+}
+
+/** "Constituição +2, Sabedoria +1, Destreza –1" → { con: 2, sab: 1, des: -1 }. */
+function parseFixedBonuses(attrs: AttributeDef[], text: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  const re = /([\p{L}]+)\s*([+\-–−]\s*\d+)/gu;
+  for (const m of text.matchAll(re)) {
+    const id = attributeIdFromName(attrs, m[1]!);
+    if (id) out[id] = (out[id] ?? 0) + parseNumber(m[2]!.replace(/\s/g, ''));
+  }
+  return out;
+}
+
+export function parseRaceBonuses(attrs: AttributeDef[], text: string): RaceBonusInfo {
+  const t = text.trim();
+  if (!t) return { fixed: {} };
+  // Variantes separadas por ";" com rótulo entre parênteses.
+  const parts = t.split(';').map((p) => p.trim()).filter(Boolean);
+  if (parts.length > 1 && parts.every((p) => /\(([^)]+)\)\s*$/.test(p))) {
+    return {
+      fixed: {},
+      variants: parts.map((p) => {
+        const label = /\(([^)]+)\)\s*$/.exec(p)![1]!.trim();
+        return { label, fixed: parseFixedBonuses(attrs, p.replace(/\([^)]*\)\s*$/, '')) };
+      }),
+    };
+  }
+  const free = /([+\-–−]\s*\d+)\s+em\s+([\p{L}\d]+)\s+atributos?(?:\s+diferentes)?(?:\s*\(exceto\s+([^)]+)\))?/iu.exec(t);
+  let rest = t;
+  let freeInfo: RaceBonusInfo['free'];
+  if (free) {
+    const word = normalizeSearch(free[2]!);
+    const count = NUMBER_WORDS[word] ?? (Number(word) || 1);
+    const exclude = (free[3] ?? '')
+      .split(/,|\be\b/)
+      .map((x) => attributeIdFromName(attrs, x))
+      .filter((x): x is string => !!x);
+    freeInfo = { count, amount: parseNumber(free[1]!.replace(/\s/g, '')), exclude };
+    rest = t.replace(free[0], '');
+  }
+  return { fixed: parseFixedBonuses(attrs, rest), free: freeInfo };
+}
+
+/** Encontra a perícia do pacote pelo nome escrito no texto da classe ("Luta (For)"). */
+function skillIdByName(rules: SystemRules, name: string): string | undefined {
+  const n = normalizeSearch(name.replace(/\([^)]*\)/g, '').trim());
+  if (!n) return undefined;
+  return rules.contents.find((c) => c.type === 'pericia' && normalizeSearch(c.title) === n)?.entryId;
+}
+
+export function parseClassSkills(entry: Entry | undefined, rules: SystemRules): ClassSkillInfo {
+  const f = fieldsOf(entry);
+  const fixed: string[] = [];
+  const alternatives: string[][] = [];
+  for (const item of list(f.pericias)) {
+    const ids = item
+      .split(/\bou\b/)
+      .map((p) => skillIdByName(rules, p))
+      .filter((x): x is string => !!x);
+    if (ids.length > 1) alternatives.push(ids);
+    else if (ids.length === 1) fixed.push(ids[0]!);
+  }
+  const text = str(f.periciasEscolha);
+  const countMatch = /(\d+|um|uma|duas|dois|tr[eê]s|quatro|cinco|seis|sete|oito)\s+(?:a\s+sua\s+escolha|à\s+sua\s+escolha)/i.exec(text);
+  let choose = 0;
+  if (countMatch) {
+    const w = normalizeSearch(countMatch[1]!);
+    choose = Number(w) || NUMBER_WORDS[w] || ({ sete: 7, oito: 8 } as Record<string, number>)[w] || 0;
+  }
+  const after = text.replace(/^.*?entre\s+/i, '');
+  const options = after
+    .split(/,|\se\s/)
+    .map((p) => skillIdByName(rules, p))
+    .filter((x): x is string => !!x);
+  return { fixed, alternatives, choose, options: [...new Set(options)] };
+}
+
+function circleOf(entry: Entry | undefined): number | undefined {
+  const c = parseNumber(str(fieldsOf(entry).circulo));
+  return Number.isFinite(c) ? c : undefined;
+}
+
+function numericRows(rules: SystemRules, tableId: string, col: number): number[] | null {
+  const t = findTable(rules, tableId);
+  if (!t) return null;
+  const vals = t.rows.map((r) => parseNumber(r.cells[col]));
+  return vals.every((v) => Number.isFinite(v)) ? vals : null;
+}
+
+const T20_ATTRS: AttributeDef[] = [
+  { id: 'for', label: 'Força', abbr: 'FOR' },
+  { id: 'des', label: 'Destreza', abbr: 'DES' },
+  { id: 'con', label: 'Constituição', abbr: 'CON' },
+  { id: 'int', label: 'Inteligência', abbr: 'INT' },
+  { id: 'sab', label: 'Sabedoria', abbr: 'SAB' },
+  { id: 'car', label: 'Carisma', abbr: 'CAR' },
+];
+
+export function createT20Support(attrs: AttributeDef[] = T20_ATTRS, resourceLabels: Record<string, string> = {}): CharacterSupport {
+  const support: CharacterSupport = {
+    defaultAttributeValue: 0,
+    attributeRoll: '4d6kh3',
+    spellResource: 'pm',
+
+    rollToValue(rules, total) {
+      const t = findTable(rules, 'tabela-1-1');
+      if (!t) return undefined;
+      for (const r of t.rows) {
+        const value = parseNumber(r.cells[0]);
+        const spec = (r.cells[2] ?? '').replace(/–|−/g, '-');
+        const nums = (spec.match(/\d+/g) ?? []).map(Number);
+        if (!nums.length || !Number.isFinite(value)) continue;
+        if (/ou menos/i.test(spec) && total <= nums[0]!) return value;
+        if (/ou mais/i.test(spec) && total >= nums[0]!) return value;
+        if (nums.length === 2 && total >= nums[0]! && total <= nums[1]!) return value;
+        if (nums.length === 1 && total === nums[0]) return value;
+      }
+      return undefined;
+    },
+
+    pointBuy(rules) {
+      const t = findTable(rules, 'tabela-1-1');
+      const budgetExpr = rules.formulas.pontosAtributos;
+      if (!t || !budgetExpr) return null;
+      const costs: Record<number, number> = {};
+      for (const r of t.rows) {
+        const v = parseNumber(r.cells[0]);
+        const c = parseNumber(r.cells[1]);
+        if (Number.isFinite(v) && Number.isFinite(c)) costs[v] = c;
+      }
+      const keys = Object.keys(costs).map(Number);
+      if (!keys.length) return null;
+      let budget: number;
+      try {
+        budget = Number(evaluate(budgetExpr, {}).value);
+      } catch {
+        return null;
+      }
+      return { budget, costs, min: Math.min(...keys), max: Math.max(...keys) };
+    },
+
+    raceBonuses(entry) {
+      return parseRaceBonuses(attrs, str(fieldsOf(entry).atributos));
+    },
+
+    classSkills(entry, rules) {
+      return parseClassSkills(entry, rules);
+    },
+
+    xpTable(rules) {
+      return numericRows(rules, 'tabela-1-4', 1);
+    },
+
+    startingMoney(rules, level) {
+      const t = findTable(rules, 'tabela-3-1');
+      if (!t) return null;
+      for (const r of t.rows) {
+        for (let i = 0; i + 1 < r.cells.length; i += 2) {
+          if (parseNumber(r.cells[i]) === level) {
+            const v = (r.cells[i + 1] ?? '').trim();
+            return /d\d/.test(v) ? v.replace(/\s/g, '') : String(parseNumber(v));
+          }
+        }
+      }
+      return null;
+    },
+
+    originInfo(entry) {
+      const f = fieldsOf(entry);
+      return { items: list(f.itens), benefits: list(f.beneficios) };
+    },
+
+    deityPowers(entry) {
+      return list(fieldsOf(entry).poderesConcedidos);
+    },
+
+    raceAbilities(entry) {
+      return list(fieldsOf(entry).habilidades);
+    },
+
+    spellCircle: circleOf,
+
+    computeSheet(c, rules, opts = {}) {
+      return computeT20Sheet(c, rules, attrs, resourceLabels, opts.missing ?? 'zero');
+    },
+  };
+  return support;
+}
+
+function computeT20Sheet(
+  c: CharacterRecord,
+  rules: SystemRules,
+  attrs: AttributeDef[],
+  resourceLabels: Record<string, string>,
+  missing: 'error' | 'zero',
+): ComputedSheet {
+  const issues: SheetIssue[] = [];
+  const formulas = rules.formulas;
+  const level = Math.max(1, c.classes.reduce((s, cl) => s + cl.levels, 0) || c.level || 1);
+
+  // Atributos.
+  const attributes = attrs.map((a) => {
+    const base = c.baseAttributes[a.id] ?? 0;
+    const bonus = c.attributeBonuses[a.id] ?? 0;
+    return { id: a.id, label: a.label, abbr: a.abbr, base, bonus, total: base + bonus };
+  });
+  const atributos = Object.fromEntries(attributes.map((a) => [a.id, a.total]));
+
+  const raceEntry = findContent(rules, c.race?.uid)?.data;
+  const raceFields = fieldsOf(raceEntry);
+  const safeEval = (expr: unknown, ctx: EvalContext, label: string): number => {
+    if (expr === undefined || expr === null || expr === '') return 0;
+    if (typeof expr === 'number') return expr;
+    try {
+      const v = evaluate(String(expr), ctx, { missing }).value;
+      return typeof v === 'number' ? v : Number(v) || 0;
+    } catch (e) {
+      issues.push({ id: `formula:${label}`, state: 'warning', message: `Não foi possível calcular ${label}: ${(e as Error).message}` });
+      return 0;
+    }
+  };
+
+  // Classes: PV/PM por nível e características da progressão.
+  const baseCtx: EvalContext = { nivel: level, atributos };
+  let pvIniciais = 0;
+  let pvSubsequentes = 0;
+  let pmTotal = 0;
+  let first = true;
+  const classFeatures: ClassFeature[] = [];
+  const proficiencies: string[] = [];
+  const classSkillSet = new Set<string>();
+  const classEntries: Entry[] = [];
+  for (const cl of c.classes) {
+    const entry = findContent(rules, cl.uid)?.data;
+    if (!entry) {
+      issues.push({ id: `classe-ausente:${cl.uid}`, state: 'warning', message: `A classe "${cl.name}" não está em nenhum pacote ativo.` });
+      continue;
+    }
+    classEntries.push(entry);
+    const f = fieldsOf(entry);
+    for (let i = 0; i < cl.levels; i++) {
+      if (first) {
+        pvIniciais = safeEval(f.pvIniciais, baseCtx, `PV iniciais de ${cl.name}`);
+        first = false;
+      } else pvSubsequentes += Math.max(1, safeEval(f.pvPorNivel, baseCtx, `PV por nível de ${cl.name}`));
+      pmTotal += safeEval(f.pmPorNivel, baseCtx, `PM por nível de ${cl.name}`);
+    }
+    for (const step of entry.mechanics?.progression ?? []) {
+      if (step.level <= cl.levels && step.note) classFeatures.push({ className: cl.name, level: step.level, text: step.note });
+    }
+    proficiencies.push(...list(f.proficiencias));
+    const info = parseClassSkills(entry, rules);
+    for (const id of [...info.fixed, ...info.alternatives.flat(), ...info.options]) classSkillSet.add(id);
+  }
+
+  // Equipamento vestido.
+  let armadura = 0;
+  let escudo = 0;
+  let penalidade = 0;
+  let armaduraPesada = false;
+  for (const it of c.inventory) {
+    if (!it.equipped || it.kind !== 'armadura') continue;
+    const f = it.fields ?? {};
+    const cat = normalizeSearch(str(f.categoria));
+    const bonus = Number(f.bonusDefesa) || 0;
+    if (cat.includes('escudo')) escudo += bonus;
+    else {
+      armadura += bonus;
+      if (cat.includes('pesada')) armaduraPesada = true;
+    }
+    penalidade += Number(f.penalidade) || 0;
+  }
+
+  const context: EvalContext = {
+    nivel: level,
+    atributos,
+    classe: { pvIniciais, pvSubsequentes, pmTotal },
+    raca: { deslocamento: Number(raceFields.deslocamento) || 0 },
+    equipamento: { armadura, escudo, armaduraPesada, penalidade },
+  };
+
+  // Modificadores: assuntos do personagem + personalizados.
+  const modifiers: Modifier[] = [];
+  const addEntryMods = (e: Entry | undefined, source: string) => {
+    for (const m of e?.mechanics?.modifiers ?? []) modifiers.push({ ...m, source: m.source ?? source });
+  };
+  addEntryMods(raceEntry, c.race?.name ?? 'Raça');
+  addEntryMods(findContent(rules, c.origin?.uid)?.data, c.origin?.name ?? 'Origem');
+  addEntryMods(findContent(rules, c.deity?.uid)?.data, c.deity?.name ?? 'Divindade');
+  classEntries.forEach((e) => addEntryMods(e, e.title));
+  for (const a of c.abilities) if (a.uid) addEntryMods(findContent(rules, a.uid)?.data, a.name);
+  for (const it of c.inventory) if (it.equipped && it.uid) addEntryMods(findContent(rules, it.uid)?.data, it.name);
+  for (const m of c.modifiers) modifiers.push({ target: m.target, op: m.op, value: m.value, condition: m.condition, source: m.source || 'Personalizado' });
+
+  const globalFormulas = Object.fromEntries(Object.entries(formulas).filter(([k]) => !PER_ITEM.has(k)));
+  const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && m.target !== 'ataque' && m.target !== 'dano');
+  const globalOverrides = Object.fromEntries(Object.entries(c.overrides).filter(([k]) => !k.startsWith('pericias.')));
+  const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides });
+  for (const e of derived.errors) issues.push({ id: `formula:${e.key}`, state: 'warning', message: `Fórmula "${e.key}": ${e.message}` });
+  const ctx: EvalContext = { ...context, ...derived.values };
+
+  // Perícias.
+  const skillEntries = rules.contents.filter((x) => x.type === 'pericia');
+  const baseSkills = skillEntries.map((se) => {
+    const f = fieldsOf(se.data);
+    const attr = attributeIdFromName(attrs, str(f.atributo)) ?? '';
+    const own = c.skills[se.entryId];
+    const trained = !!own?.trained;
+    const other = own?.other ?? 0;
+    const pctx = { ...ctx, pericia: { atributo: atributos[attr] ?? 0, treinada: trained, armadura: !!f.penalidadeArmadura, outros: other } };
+    const total = formulas.valorPericia ? safeEval(formulas.valorPericia, pctx, `perícia ${se.title}`) : NaN;
+    return {
+      id: se.entryId,
+      uid: se.uid,
+      name: se.title,
+      attribute: attrs.find((a) => a.id === attr)?.abbr ?? '—',
+      trained,
+      other,
+      total,
+      onlyTrained: !!f.somenteTreinada,
+      armorPenalty: !!f.penalidadeArmadura,
+      classSkill: classSkillSet.has(se.entryId),
+    } satisfies SheetSkill;
+  });
+  // Modificadores e sobrescritas em perícias (alvo "pericias.<id>").
+  const skillPass = computeDerived({
+    context: ctx,
+    formulas: Object.fromEntries(baseSkills.filter((s) => Number.isFinite(s.total)).map((s) => [`pericias.${s.id}`, String(s.total)])),
+    modifiers: modifiers.filter((m) => m.target.startsWith('pericias.')).map((m) => ({ ...m, value: m.value, condition: m.condition })),
+    overrides: Object.fromEntries(Object.entries(c.overrides).filter(([k]) => k.startsWith('pericias.'))),
+  });
+  const skills = baseSkills.map((s) => ({ ...s, total: skillPass.values[`pericias.${s.id}`] ?? s.total }));
+  for (const [k, b] of Object.entries(skillPass.breakdown)) derived.breakdown[k] = b;
+  const pericias = Object.fromEntries(skills.map((s) => [s.id, Number.isFinite(s.total) ? s.total : 0]));
+  const fullCtx: EvalContext = { ...ctx, pericias };
+
+  // Ataques.
+  const extraAttack = modifiers.filter((m) => m.target === 'ataque' && m.op === 'add').reduce((s, m) => s + safeEval(m.value, fullCtx, 'modificador de ataque'), 0);
+  const extraDamage = modifiers.filter((m) => m.target === 'dano' && m.op === 'add').reduce((s, m) => s + safeEval(m.value, fullCtx, 'modificador de dano'), 0);
+  const attacks: SheetAttack[] = c.inventory
+    .filter((it) => it.kind === 'arma' && it.equipped)
+    .map((it) => {
+      const f = it.fields ?? {};
+      const tags = list(f.tags).map(normalizeSearch);
+      const alcance = str(f.alcance);
+      const distancia = tags.length ? tags.some((t) => t.includes('distancia')) : !!alcance && alcance !== '—';
+      const actx = { ...fullCtx, arma: { distancia } };
+      const attack = (formulas.bonusAtaque ? safeEval(formulas.bonusAtaque, actx, `ataque de ${it.name}`) : 0) + extraAttack;
+      const dmgBonus = (formulas.bonusDano ? safeEval(formulas.bonusDano, actx, `dano de ${it.name}`) : 0) + extraDamage;
+      const dice = str(f.dano) || '0';
+      return {
+        itemId: it.id,
+        name: it.name,
+        attack,
+        damage: dmgBonus ? `${dice}${dmgBonus > 0 ? '+' : ''}${dmgBonus}` : dice,
+        critical: str(f.critico) || undefined,
+        range: alcance && alcance !== '—' ? alcance : undefined,
+        damageType: str(f.tipoDano) || undefined,
+      };
+    });
+
+  // Magias.
+  const spells: SheetSpell[] = c.spells.map((sp) => {
+    const circle = sp.circle ?? circleOf(findContent(rules, sp.uid)?.data);
+    const cost = formulas.custoMagia && circle !== undefined ? safeEval(formulas.custoMagia, { ...fullCtx, magia: { circulo: circle } }, `custo de ${sp.name}`) : null;
+    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost };
+  });
+
+  // Recursos.
+  const resources = rules.resources.map((r) => {
+    const max = r.max ? (derived.values[r.max] ?? safeEval(r.max, fullCtx, `máximo de ${r.name}`)) : 0;
+    const st = c.resources[r.id];
+    return { id: r.id, label: resourceLabels[r.id] ?? r.name, max, current: st ? st.current : max, temp: st?.temp ?? 0 };
+  });
+
+  // Carga.
+  const used = c.inventory.reduce((s, it) => s + (Number(it.slots) || 0) * (Number(it.qty) || 0), 0);
+  const loadMax = Number.isFinite(derived.values.carga) ? derived.values.carga! : null;
+
+  // ----- Validação -----
+  if (c.kind === 'character') {
+    if (!c.race) issues.push({ id: 'sem-raca', state: 'warning', message: 'Nenhuma raça escolhida.' });
+    if (!c.classes.length) issues.push({ id: 'sem-classe', state: 'warning', message: 'Nenhuma classe escolhida.' });
+  }
+  const pb = c.attributeMethod === 'pontos' ? support.pointBuy(rules) : null;
+  if (pb) {
+    let spent = 0;
+    for (const a of attrs) {
+      const v = c.baseAttributes[a.id] ?? 0;
+      if (!(v in pb.costs)) issues.push({ id: `atributo-fora:${a.id}`, state: 'invalid', message: `${a.label} ${v} está fora da tabela de compra de pontos.` });
+      else spent += pb.costs[v]!;
+    }
+    if (spent > pb.budget) issues.push({ id: 'pontos-atributos', state: 'invalid', message: `Atributos custam ${spent} pontos; o limite é ${pb.budget}.` });
+    else if (spent < pb.budget) issues.push({ id: 'pontos-sobrando', state: 'warning', message: `Ainda há ${pb.budget - spent} ponto(s) de atributo para distribuir.` });
+  }
+  if (classEntries.length) {
+    const first = parseClassSkills(classEntries[0], rules);
+    const allowed = first.fixed.length + first.alternatives.length + first.choose + Math.max(0, atributos.int ?? 0);
+    const trained = skills.filter((s) => s.trained).length;
+    // A origem pode conceder até duas perícias adicionais.
+    if (trained > allowed + 2) {
+      issues.push({ id: 'pericias-excedentes', state: 'warning', message: `${trained} perícias treinadas; a classe inicial concede ${allowed} (mais as da origem).` });
+    }
+  }
+  const profText = normalizeSearch(proficiencies.join(' '));
+  for (const it of c.inventory.filter((x) => x.equipped)) {
+    const f = it.fields ?? {};
+    let need: string | null = null;
+    if (it.kind === 'arma') {
+      const p = normalizeSearch(str(f.proficiencia));
+      if (p.includes('marcia')) need = 'marciais';
+      else if (p.includes('exotic')) need = 'exotica';
+      else if (p.includes('fogo')) need = 'fogo';
+    } else if (it.kind === 'armadura') {
+      const cat = normalizeSearch(str(f.categoria));
+      if (cat.includes('pesada')) need = 'pesadas';
+      else if (cat.includes('escudo')) need = 'escudo';
+    }
+    if (need && classEntries.length && !profText.includes(need)) {
+      issues.push({ id: `proficiencia:${it.id}`, state: 'warning', message: `Sem proficiência aparente para ${it.name} (verifique as proficiências da classe).` });
+    }
+  }
+  if (loadMax !== null && used > loadMax) {
+    issues.push({ id: 'sobrecarga', state: 'warning', message: `Carga ${used}/${loadMax}: personagem sobrecarregado.` });
+  }
+  for (const a of c.abilities) {
+    const e = a.uid ? findContent(rules, a.uid)?.data : undefined;
+    for (const [i, r] of (e?.mechanics?.requirements ?? []).entries()) {
+      let ok = true;
+      try {
+        ok = Boolean(evaluate(r.expr, fullCtx, { missing }).value);
+      } catch {
+        ok = false;
+      }
+      if (!ok) issues.push({ id: `requisito:${a.id}:${r.id ?? i}`, state: r.severity ?? 'invalid', message: `${a.name}: ${r.message}` });
+    }
+  }
+  // Exceções do mestre.
+  const waived = new Set(c.exceptions);
+  const finalIssues = issues.map((i) => (waived.has(i.id) ? { ...i, state: 'warning' as const, waived: true } : i));
+
+  // Experiência.
+  const xp = support.xpTable(rules);
+  let levelByXp: number | null = null;
+  let nextLevelXp: number | null = null;
+  if (xp) {
+    levelByXp = xp.filter((min) => c.xp >= min).length || 1;
+    nextLevelXp = xp[level] ?? null;
+  }
+
+  return {
+    attributes,
+    derived,
+    resources,
+    skills,
+    attacks,
+    spells,
+    classFeatures,
+    load: { used, max: loadMax },
+    issues: finalIssues,
+    state: worstState(finalIssues.map((i) => i.state)),
+    context: fullCtx,
+    levelByXp,
+    nextLevelXp,
+  };
+}
+
+const support = createT20Support(T20_ATTRS, { pv: 'Pontos de Vida', pm: 'Pontos de Mana' });
+export const tormenta20Character = support;

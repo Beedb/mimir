@@ -1,0 +1,214 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it } from 'vitest';
+import { freshDb } from '../helpers';
+import { characterTestPackage } from '../fixtures/character-package';
+import { zPackage } from '@/core/packages/schema';
+import { installPackage } from '@/core/packages/repository';
+import { validatePackage } from '@/core/packages/validate';
+import { findContent, loadSystemRules, type SystemRules } from '@/core/characters/systemRules';
+import {
+  deleteCharacter,
+  duplicateCharacter,
+  exportCharacter,
+  getCharacter,
+  importCharacter,
+  logRoll,
+  newCharacter,
+  parseCharacterFile,
+  saveCharacter,
+} from '@/core/characters/repository';
+import { layoutFor, normalizeLayout } from '@/core/characters/layout';
+import { listHistory, undo } from '@/core/history/history';
+import { fixedRoller, rollFormula } from '@/core/rules-engine';
+import { tormenta20 } from '@/systems/tormenta20/adapter';
+import { parseRaceBonuses } from '@/systems/tormenta20/character';
+import type { CharacterRecord } from '@/core/characters/types';
+
+const support = tormenta20.character!;
+let rules: SystemRules;
+
+async function setup() {
+  await installPackage(zPackage.parse(characterTestPackage()));
+  rules = await loadSystemRules('tormenta20');
+}
+
+function build(patch: Partial<CharacterRecord> = {}): CharacterRecord {
+  const race = findContent(rules, 'teste-fichas:povo-teste')!;
+  const cls = findContent(rules, 'teste-fichas:guardiao')!;
+  return {
+    ...newCharacter('tormenta20', {
+      name: 'Herói de Teste',
+      race: { uid: race.uid, name: race.title },
+      classes: [{ uid: cls.uid, name: cls.title, levels: 1 }],
+      baseAttributes: { for: 2, des: 1, con: 2, int: 0, sab: 0, car: 0 },
+      attributeBonuses: { for: 1, con: 1, car: -1 },
+      attributeMethod: 'pontos',
+      skills: { briga: { trained: true }, resistencia: { trained: true } },
+      ...patch,
+    }),
+    createdAt: '',
+    updatedAt: '',
+    rev: 0,
+  } as CharacterRecord;
+}
+
+beforeEach(async () => {
+  await freshDb();
+  await setup();
+});
+
+describe('pacote fictício de fichas', () => {
+  it('é um pacote válido', async () => {
+    const res = validatePackage(characterTestPackage());
+    expect(res.ok).toBe(true);
+  });
+});
+
+describe('leitura de campos do T20', () => {
+  it('interpreta bônus de raça fixos, livres e variantes', () => {
+    const attrs = tormenta20.attributes;
+    expect(parseRaceBonuses(attrs, 'Constituição +2, Sabedoria +1, Destreza –1')).toEqual({ fixed: { con: 2, sab: 1, des: -1 }, free: undefined });
+    const livre = parseRaceBonuses(attrs, '+1 em Três Atributos Diferentes (exceto Carisma), Carisma –1');
+    expect(livre.free).toEqual({ count: 3, amount: 1, exclude: ['car'] });
+    expect(livre.fixed).toEqual({ car: -1 });
+    const variantes = parseRaceBonuses(attrs, 'Sabedoria +2, Carisma +1 (Luz); Destreza +2, Inteligência +1 (Sombra)');
+    expect(variantes.variants?.map((v) => v.label)).toEqual(['Luz', 'Sombra']);
+    expect(variantes.variants?.[1]?.fixed).toEqual({ des: 2, int: 1 });
+  });
+
+  it('interpreta perícias da classe, compra de pontos, XP, dinheiro e rolagem', () => {
+    const cls = findContent(rules, 'teste-fichas:guardiao')!.data;
+    expect(support.classSkills(cls, rules)).toEqual({ fixed: ['resistencia'], alternatives: [['briga', 'mira']], choose: 1, options: ['alerta', 'furtividade'] });
+    expect(support.pointBuy(rules)).toEqual({ budget: 5, costs: { [-1]: -1, 0: 0, 1: 1, 2: 2, 3: 4 }, min: -1, max: 3 });
+    expect(support.xpTable(rules)).toEqual([0, 500, 1500]);
+    expect(support.startingMoney(rules, 1)).toBe('2d4');
+    expect(support.startingMoney(rules, 2)).toBe('100');
+    expect(support.rollToValue!(rules, 5)).toBe(-1);
+    expect(support.rollToValue!(rules, 12)).toBe(1);
+    expect(support.rollToValue!(rules, 18)).toBe(3);
+  });
+});
+
+describe('cálculo da ficha', () => {
+  it('calcula atributos, recursos, defesa, perícias e carga a partir do pacote', () => {
+    const sheet = support.computeSheet(build(), rules);
+    expect(Object.fromEntries(sheet.attributes.map((a) => [a.id, a.total]))).toMatchObject({ for: 3, des: 1, con: 3, car: -1 });
+    expect(sheet.derived.values.pvMax).toBe(13);
+    expect(sheet.derived.values.pmMax).toBe(2);
+    expect(sheet.derived.values.defesa).toBe(11);
+    expect(sheet.derived.values.deslocamento).toBe(7);
+    expect(sheet.resources.find((r) => r.id === 'pv')).toMatchObject({ max: 13, current: 13 });
+    const sk = Object.fromEntries(sheet.skills.map((x) => [x.id, x]));
+    expect(sk.briga!.total).toBe(5);
+    expect(sk.resistencia!.total).toBe(5);
+    expect(sk.mira!.total).toBe(1);
+    expect(sk.briga!.classSkill).toBe(true);
+    expect(sheet.classFeatures.map((f) => f.text)).toEqual(['Guarda firme']);
+    expect(sheet.issues).toEqual([]);
+    expect(sheet.state).toBe('valid');
+  });
+
+  it('aplica equipamento: armadura pesada, penalidade e ataques', () => {
+    const lanca = findContent(rules, 'teste-fichas:lanca-teste')!;
+    const couraca = findContent(rules, 'teste-fichas:couraca-teste')!;
+    const c = build({
+      inventory: [
+        { id: 'i1', uid: lanca.uid, name: lanca.title, kind: 'arma', qty: 1, slots: 2, equipped: true, fields: { ...lanca.data.mechanics!.fields!, tags: lanca.data.tags! } },
+        { id: 'i2', uid: couraca.uid, name: couraca.title, kind: 'armadura', qty: 1, slots: 4, equipped: true, fields: couraca.data.mechanics!.fields! },
+      ],
+    });
+    const sheet = support.computeSheet(c, rules);
+    expect(sheet.derived.values.defesa).toBe(15); // 10 + 0 (pesada ignora Des) + 5
+    expect(sheet.skills.find((x) => x.id === 'furtividade')!.total).toBe(-1);
+    expect(sheet.attacks).toEqual([expect.objectContaining({ name: 'Lança Teste', attack: 5, damage: '1d8+3', critical: 'x3' })]);
+    expect(sheet.load).toEqual({ used: 6, max: 16 });
+    // Sem proficiência em armaduras pesadas: aviso, liberável como exceção.
+    const issue = sheet.issues.find((i) => i.id === 'proficiencia:i2');
+    expect(issue?.state).toBe('warning');
+    const waived = support.computeSheet({ ...c, exceptions: ['proficiencia:i2'] }, rules);
+    expect(waived.issues.find((i) => i.id === 'proficiencia:i2')?.waived).toBe(true);
+  });
+
+  it('multiclasse e nível: PV subsequentes, PM e metade do nível', () => {
+    const c = build({ classes: [{ uid: 'teste-fichas:guardiao', name: 'Guardião', levels: 2 }], level: 2 });
+    const sheet = support.computeSheet(c, rules);
+    expect(sheet.derived.values.pvMax).toBe(13 + 6);
+    expect(sheet.derived.values.pmMax).toBe(4);
+    expect(sheet.skills.find((x) => x.id === 'briga')!.total).toBe(6);
+    expect(sheet.classFeatures).toHaveLength(2);
+  });
+
+  it('modificadores, valores manuais e magias', () => {
+    const c = build({
+      modifiers: [
+        { id: 'm1', target: 'defesa', op: 'add', value: '2', source: 'Anel' },
+        { id: 'm2', target: 'pericias.alerta', op: 'add', value: 'atributos.con', source: 'Bênção' },
+      ],
+      overrides: { deslocamento: 12 },
+      spells: [{ id: 's1', uid: 'teste-fichas:faisca-teste', name: 'Faísca Teste' }],
+    });
+    const sheet = support.computeSheet(c, rules);
+    expect(sheet.derived.values.defesa).toBe(13);
+    expect(sheet.derived.breakdown.defesa!.modifiers).toEqual([{ source: 'Anel', op: 'add', value: 2 }]);
+    expect(sheet.skills.find((x) => x.id === 'alerta')!.total).toBe(3);
+    expect(sheet.derived.values.deslocamento).toBe(12);
+    expect(sheet.derived.breakdown.deslocamento!.overridden).toBe(true);
+    expect(sheet.spells).toEqual([expect.objectContaining({ name: 'Faísca Teste', circle: 2, cost: 4 })]);
+  });
+
+  it('sinaliza compra de pontos acima do limite e construção incompleta', () => {
+    const sheet = support.computeSheet(build({ baseAttributes: { for: 3, des: 3, con: 0, int: 0, sab: 0, car: 0 }, race: undefined }), rules);
+    expect(sheet.state).toBe('invalid');
+    expect(sheet.issues.map((i) => i.id)).toEqual(expect.arrayContaining(['pontos-atributos', 'sem-raca']));
+  });
+
+  it('rolagens usam os valores da ficha', () => {
+    const sheet = support.computeSheet(build(), rules);
+    const r = rollFormula('1d20 + pericias.briga', { ctx: sheet.context, roller: fixedRoller([10]) });
+    expect(r.total).toBe(15);
+  });
+});
+
+describe('repositório de personagens', () => {
+  it('salva com histórico, desfaz, duplica, exporta e importa', async () => {
+    const saved = await saveCharacter(build(), 'Criado', 'criar');
+    expect(saved.rev).toBe(1);
+    const edited = await saveCharacter({ ...saved, name: 'Novo Nome' }, 'Renomeado');
+    expect(edited.rev).toBe(2);
+    const hist = await listHistory({ entityType: 'characters', entityId: saved.id });
+    expect(hist.map((h) => h.summary)).toEqual(['Renomeado', 'Criado']);
+    await undo(hist[0]!.id);
+    expect((await getCharacter(saved.id))!.name).toBe('Herói de Teste');
+
+    const tpl = await duplicateCharacter((await getCharacter(saved.id))!, { kind: 'template', name: 'Modelo' });
+    expect(tpl.kind).toBe('template');
+    expect(tpl.id).not.toBe(saved.id);
+
+    const file = JSON.parse(JSON.stringify(exportCharacter((await getCharacter(saved.id))!)));
+    const imported = await importCharacter(file);
+    expect(imported.id).not.toBe(saved.id);
+    expect(imported.name).toBe('Herói de Teste');
+    expect(imported.skills.briga).toEqual({ trained: true });
+
+    expect(() => parseCharacterFile({ format: 'outro', character: {} })).toThrow(/inválido/);
+    expect(() => parseCharacterFile({ ...file, character: { ...file.character, portrait: 'javascript:alert(1)' } })).toThrow();
+
+    await logRoll(imported, rollFormula('1d20', { roller: fixedRoller([7]), label: 'Teste' }));
+    const rolls = (await listHistory({ entityType: 'characters', entityId: imported.id })).filter((h) => h.action === 'rolagem');
+    expect(rolls[0]!.summary).toContain('Teste: 7');
+    expect(rolls[0]!.undoable).toBe(false);
+
+    await deleteCharacter(imported);
+    expect(await getCharacter(imported.id)).toBeUndefined();
+  });
+
+  it('layout: modelos visuais e normalização', () => {
+    const blocks = tormenta20.sheetBlocks;
+    const combat = layoutFor('combate', blocks);
+    expect(combat.blocks[0]!.id).toBe('combate');
+    expect(combat.blocks.find((b) => b.id === 'historia')!.hidden).toBe(true);
+    const partial = normalizeLayout({ template: 'personalizado', blocks: [{ id: 'notas-inexistente', size: 3 }, { id: 'pericias', size: 6 }] }, blocks);
+    expect(partial.blocks[0]).toEqual({ id: 'pericias', size: 6 });
+    expect(partial.blocks).toHaveLength(blocks.length);
+  });
+});

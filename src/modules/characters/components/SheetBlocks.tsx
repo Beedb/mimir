@@ -1,0 +1,691 @@
+/**
+ * Blocos da ficha. Cada bloco lê o personagem e a ficha calculada e grava
+ * alterações pelo `update` (sempre com resumo para o histórico).
+ */
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { useConfirm } from '@/app/providers/ConfirmProvider';
+import type { SystemRules } from '@/core/characters/systemRules';
+import type { CharacterRecord, InventoryItem } from '@/core/characters/types';
+import { notify } from '@/core/notifications/notify';
+import { readFileAsDataUrl } from '@/core/files/files';
+import type { ComputedSheet, SystemAdapter } from '@/systems/types';
+import { Badge, Button, Checkbox, Icon, Markdown, Select, TextInput, uiStyles } from '@/shared/components/uiAll';
+import { createId, nowIso } from '@/shared/utilities/ids';
+import { cx } from '@/shared/utilities/cx';
+import { abilityFromContent, customItem, itemFromContent, spellFromContent } from '../helpers';
+import { signed } from '../useCharacterData';
+import { CommitInput, CommitTextArea } from './Commit';
+import { ContentPickerDialog } from './ContentPicker';
+import { IssueList } from './IssueList';
+import s from '../characters.module.css';
+
+export interface BlockProps {
+  c: CharacterRecord;
+  sheet: ComputedSheet;
+  rules: SystemRules;
+  adapter: SystemAdapter;
+  update: (patch: Partial<CharacterRecord>, summary: string) => Promise<void>;
+  roll: (formula: string, label: string) => void;
+}
+
+const subjectLink = (system: string, uid?: string) => (uid ? `/regras/${system}/assunto/${encodeURIComponent(uid)}` : undefined);
+
+function NameLink({ system, uid, children }: { system: string; uid?: string; children: ReactNode }) {
+  const to = subjectLink(system, uid);
+  return to ? <Link to={to}>{children}</Link> : <>{children}</>;
+}
+
+// ---------- Identidade ----------
+
+export function IdentityBlock({ c, sheet, update, adapter }: BlockProps) {
+  const [milestone, setMilestone] = useState('');
+  return (
+    <div className={s.identity}>
+      <label className={s.portrait} title="Trocar retrato">
+        {c.portrait ? <img src={c.portrait} alt={`Retrato de ${c.name}`} /> : <Icon name="person" size={40} />}
+        <input
+          type="file"
+          accept="image/*"
+          className={s.hiddenInput}
+          aria-label="Retrato"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            if (f.size > 2_000_000) return notify.warning('Imagem muito grande (máx. 2 MB).');
+            await update({ portrait: await readFileAsDataUrl(f) }, 'Retrato alterado');
+          }}
+        />
+      </label>
+      <div className={s.formGrid}>
+        <label className={s.inlineField}>
+          <span>Nome</span>
+          <CommitInput value={c.name} onCommit={(v) => update({ name: v }, `Nome alterado para "${v}"`)} />
+        </label>
+        <label className={s.inlineField}>
+          <span>Jogador</span>
+          <CommitInput value={c.player ?? ''} onCommit={(v) => update({ player: v }, 'Jogador alterado')} />
+        </label>
+        <div className={s.inlineField}>
+          <span>Raça</span>
+          <strong>
+            <NameLink system={c.system} uid={c.race?.uid}>
+              {c.race?.name ?? '—'}
+            </NameLink>
+          </strong>
+        </div>
+        <div className={s.inlineField}>
+          <span>Classe(s)</span>
+          <strong>
+            {c.classes.length
+              ? c.classes.map((cl, i) => (
+                  <span key={cl.uid}>
+                    {i > 0 && ' / '}
+                    <NameLink system={c.system} uid={cl.uid}>
+                      {cl.name}
+                    </NameLink>{' '}
+                    {cl.levels}
+                  </span>
+                ))
+              : '—'}
+          </strong>
+        </div>
+        <div className={s.inlineField}>
+          <span>Origem</span>
+          <strong>
+            <NameLink system={c.system} uid={c.origin?.uid}>
+              {c.origin?.name ?? '—'}
+            </NameLink>
+          </strong>
+        </div>
+        <div className={s.inlineField}>
+          <span>Divindade</span>
+          <strong>
+            <NameLink system={c.system} uid={c.deity?.uid}>
+              {c.deity?.name ?? '—'}
+            </NameLink>
+          </strong>
+        </div>
+        <div className={s.inlineField}>
+          <span>Nível</span>
+          <strong>{c.level}</strong>
+        </div>
+        <label className={s.inlineField}>
+          <span>Progressão</span>
+          <Select value={c.progression} onChange={(e) => update({ progression: e.target.value as CharacterRecord['progression'] }, 'Tipo de progressão alterado')}>
+            <option value="nivel">Por nível</option>
+            <option value="xp">Por experiência</option>
+            <option value="marcos">Por marcos</option>
+          </Select>
+        </label>
+        {c.progression === 'xp' && (
+          <label className={s.inlineField}>
+            <span>Experiência{sheet.nextLevelXp !== null ? ` (próximo nível: ${sheet.nextLevelXp})` : ''}</span>
+            <CommitInput numeric value={c.xp} onCommit={(v) => update({ xp: Number(v) || 0 }, `XP alterado para ${Number(v) || 0}`)} />
+            {sheet.levelByXp !== null && sheet.levelByXp > c.level && <Badge tone="accent">XP suficiente para o nível {sheet.levelByXp}</Badge>}
+          </label>
+        )}
+      </div>
+      {c.progression === 'marcos' && (
+        <div className={s.milestones}>
+          <strong>Marcos</strong>
+          <ul>
+            {c.milestones.map((m) => (
+              <li key={m.id}>
+                {m.text}{' '}
+                <Button size="sm" variant="ghost" icon="x" iconOnly onClick={() => update({ milestones: c.milestones.filter((x) => x.id !== m.id) }, 'Marco removido')}>
+                  Remover marco
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <form
+            className={uiStyles.row}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!milestone.trim()) return;
+              void update({ milestones: [...c.milestones, { id: createId(), text: milestone.trim(), at: nowIso() }] }, `Marco: ${milestone.trim()}`);
+              setMilestone('');
+            }}
+          >
+            <TextInput aria-label="Novo marco" placeholder="Marco alcançado" value={milestone} onChange={(e) => setMilestone(e.target.value)} />
+            <Button type="submit" size="sm" icon="plus">
+              Registrar
+            </Button>
+          </form>
+        </div>
+      )}
+      {c.concept && <p className={s.concept}>{c.concept}</p>}
+      <span className={uiStyles.muted}>{adapter.name}</span>
+    </div>
+  );
+}
+
+// ---------- Atributos ----------
+
+export function AttributesBlock({ sheet, roll, update, c }: BlockProps) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <>
+      <div className={s.attrGrid}>
+        {sheet.attributes.map((a) => (
+          <div key={a.id} className={s.attr}>
+            <button type="button" className={s.attrBtn} onClick={() => roll(`1d20 + ${a.total}`, `Teste de ${a.label}`)} title={`Rolar ${a.label}`}>
+              <span className={s.statLabel}>{a.abbr}</span>
+              <span className={s.attrValue}>{signed(a.total)}</span>
+            </button>
+            {editing && (
+              <div className={s.attrEdit}>
+                <CommitInput
+                  numeric
+                  aria-label={`${a.label} base`}
+                  className={s.numInput}
+                  value={a.base}
+                  onCommit={(v) => update({ baseAttributes: { ...c.baseAttributes, [a.id]: Number(v) || 0 } }, `${a.label} base: ${Number(v) || 0}`)}
+                />
+                <CommitInput
+                  numeric
+                  aria-label={`${a.label} bônus`}
+                  className={s.numInput}
+                  value={a.bonus}
+                  onCommit={(v) => update({ attributeBonuses: { ...c.attributeBonuses, [a.id]: Number(v) || 0 } }, `${a.label} bônus: ${Number(v) || 0}`)}
+                />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(!editing)}>
+        {editing ? 'Concluir edição' : 'Editar atributos'}
+      </Button>
+    </>
+  );
+}
+
+// ---------- Combate ----------
+
+export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
+  const confirm = useConfirm();
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [condition, setCondition] = useState('');
+
+  const changeResource = async (id: string, delta: number, verb: string) => {
+    const r = sheet.resources.find((x) => x.id === id);
+    if (!r || !delta) return;
+    let { current, temp } = r;
+    if (delta < 0) {
+      let dmg = -delta;
+      const fromTemp = Math.min(temp, dmg);
+      temp -= fromTemp;
+      dmg -= fromTemp;
+      current -= dmg;
+      if (current <= 0 && r.current > 0) {
+        const ok = await confirm({ title: `${r.label} chegarão a ${current}`, message: <p>Confirmar {verb.toLowerCase()} de {-delta}?</p>, confirmLabel: 'Confirmar', danger: true });
+        if (!ok) return;
+      }
+    } else current = Math.min(r.max, current + delta);
+    await update({ resources: { ...c.resources, [id]: { current, temp } } }, `${verb}: ${Math.abs(delta)} ${r.label} (${r.current} → ${current})`);
+    setAmounts((a) => ({ ...a, [id]: '' }));
+  };
+
+  const derived = adapter.derivedKeys.filter((k) => k.key in sheet.derived.values && !['pvMax', 'pmMax', 'meioNivel'].includes(k.key));
+
+  return (
+    <div className={s.combat}>
+      <div className={s.statRow}>
+        {derived.map((k) => {
+          const b = sheet.derived.breakdown[k.key];
+          const title = b ? `Base ${b.base}${b.modifiers.map((m) => `, ${m.source ?? ''} ${m.op} ${m.value}`).join('')}${b.overridden ? ' (valor manual)' : ''}` : undefined;
+          return (
+            <div key={k.key} className={cx(s.stat, b?.overridden && s.statOverridden)} title={title}>
+              <span className={s.statLabel}>{k.label}</span>
+              <span className={s.statValue}>{sheet.derived.values[k.key]}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {sheet.resources.map((r) => (
+        <div key={r.id} className={s.resource}>
+          <div className={s.resourceHead}>
+            <strong>{r.label}</strong>
+            <span className={s.resourceValue} aria-label={`${r.label}: ${r.current} de ${r.max}`}>
+              {r.current}/{r.max}
+              {r.temp > 0 && <Badge tone="accent">+{r.temp} temp.</Badge>}
+            </span>
+          </div>
+          <div className={s.bar} aria-hidden="true">
+            <span style={{ width: `${r.max > 0 ? Math.max(0, Math.min(100, (r.current / r.max) * 100)) : 0}%` }} />
+          </div>
+          <div className={s.resourceActions}>
+            <TextInput
+              type="number"
+              min={0}
+              className={s.numInput}
+              aria-label={`Quantidade de ${r.label}`}
+              value={amounts[r.id] ?? ''}
+              onChange={(e) => setAmounts({ ...amounts, [r.id]: e.target.value })}
+            />
+            <Button size="sm" variant="danger" onClick={() => changeResource(r.id, -(Number(amounts[r.id]) || 0), r.id === 'pv' ? 'Dano' : 'Gasto')}>
+              {r.id === 'pv' ? 'Dano' : 'Gastar'}
+            </Button>
+            <Button size="sm" onClick={() => changeResource(r.id, Number(amounts[r.id]) || 0, r.id === 'pv' ? 'Cura' : 'Recuperação')}>
+              {r.id === 'pv' ? 'Curar' : 'Recuperar'}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => update({ resources: { ...c.resources, [r.id]: { current: r.current, temp: r.temp + (Number(amounts[r.id]) || 0) } } }, `+${Number(amounts[r.id]) || 0} ${r.label} temporários`)}
+            >
+              Temporário
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => update({ resources: { ...c.resources, [r.id]: { current: r.max, temp: 0 } } }, `${r.label} restaurados`)}>
+              Restaurar
+            </Button>
+          </div>
+        </div>
+      ))}
+
+      {sheet.attacks.length > 0 && (
+        <table className={cx(uiStyles.table, s.attacks)}>
+          <thead>
+            <tr>
+              <th>Ataque</th>
+              <th>Teste</th>
+              <th>Dano</th>
+              <th>Crítico</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sheet.attacks.map((a) => (
+              <tr key={a.itemId}>
+                <td>
+                  {a.name}
+                  {a.range && <span className={uiStyles.muted}> ({a.range})</span>}
+                </td>
+                <td>
+                  <Button size="sm" icon="dice" onClick={() => roll(`1d20 + ${a.attack}`, `Ataque com ${a.name}`)}>
+                    {signed(a.attack)}
+                  </Button>
+                </td>
+                <td>
+                  <Button size="sm" icon="dice" onClick={() => roll(a.damage, `Dano de ${a.name}`)}>
+                    {a.damage}
+                  </Button>
+                  {a.damageType && <span className={uiStyles.muted}> {a.damageType}</span>}
+                </td>
+                <td>{a.critical ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {sheet.attacks.length === 0 && <p className={uiStyles.muted}>Equipe uma arma no inventário para ver os ataques.</p>}
+
+      <div>
+        <strong>Condições</strong>
+        <div className={s.chips}>
+          {c.conditions.map((cd) => (
+            <Badge key={cd.id} tone="warning">
+              {cd.name}{' '}
+              <button type="button" className={s.chipX} aria-label={`Remover condição ${cd.name}`} onClick={() => update({ conditions: c.conditions.filter((x) => x.id !== cd.id) }, `Condição removida: ${cd.name}`)}>
+                ×
+              </button>
+            </Badge>
+          ))}
+          {!c.conditions.length && <span className={uiStyles.muted}>Nenhuma.</span>}
+        </div>
+        <form
+          className={uiStyles.row}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!condition.trim()) return;
+            void update({ conditions: [...c.conditions, { id: createId(), name: condition.trim() }] }, `Condição: ${condition.trim()}`);
+            setCondition('');
+          }}
+        >
+          <TextInput aria-label="Nova condição" placeholder="Ex.: Abalado" value={condition} onChange={(e) => setCondition(e.target.value)} />
+          <Button type="submit" size="sm" icon="plus">
+            Aplicar
+          </Button>
+        </form>
+      </div>
+
+      <div>
+        <strong>Validação</strong>
+        <IssueList
+          issues={sheet.issues}
+          onToggleException={(id, waive) =>
+            update({ exceptions: waive ? [...c.exceptions, id] : c.exceptions.filter((x) => x !== id) }, waive ? 'Exceção do mestre liberada' : 'Exceção do mestre removida')
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+// ---------- Perícias ----------
+
+export function SkillsBlock({ c, sheet, roll, update }: BlockProps) {
+  const [onlyTrained, setOnlyTrained] = useState(false);
+  const list = sheet.skills.filter((sk) => !onlyTrained || sk.trained);
+  return (
+    <>
+      <Checkbox label="Somente treinadas" checked={onlyTrained} onChange={(e) => setOnlyTrained(e.target.checked)} />
+      <table className={cx(uiStyles.table, s.skills)}>
+        <thead>
+          <tr>
+            <th>Perícia</th>
+            <th title="Treinada">Tr.</th>
+            <th>Outros</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((sk) => {
+            const overridden = sheet.derived.breakdown[`pericias.${sk.id}`]?.overridden;
+            return (
+              <tr key={sk.id} className={cx(sk.onlyTrained && !sk.trained && s.dim)}>
+                <td>
+                  <NameLink system={c.system} uid={sk.uid}>
+                    {sk.name}
+                  </NameLink>{' '}
+                  <span className={uiStyles.muted}>
+                    {sk.attribute}
+                    {sk.armorPenalty ? '*' : ''}
+                  </span>
+                </td>
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label={`${sk.name} treinada`}
+                    checked={sk.trained}
+                    onChange={(e) => update({ skills: { ...c.skills, [sk.id]: { ...c.skills[sk.id], trained: e.target.checked } } }, `${sk.name}: ${e.target.checked ? 'treinada' : 'não treinada'}`)}
+                  />
+                </td>
+                <td>
+                  <CommitInput
+                    numeric
+                    className={s.tinyInput}
+                    aria-label={`Outros bônus de ${sk.name}`}
+                    value={sk.other}
+                    onCommit={(v) => update({ skills: { ...c.skills, [sk.id]: { trained: sk.trained, other: Number(v) || 0 } } }, `${sk.name}: outros ${Number(v) || 0}`)}
+                  />
+                </td>
+                <td>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className={cx(overridden && s.statOverridden)}
+                    disabled={sk.onlyTrained && !sk.trained}
+                    title={sk.onlyTrained && !sk.trained ? 'Somente treinada' : `Rolar ${sk.name}`}
+                    onClick={() => roll(`1d20 + ${sk.total}`, sk.name)}
+                  >
+                    {signed(sk.total)}
+                  </Button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!sheet.skills.length && <p className={uiStyles.muted}>Nenhuma perícia nos pacotes ativos.</p>}
+    </>
+  );
+}
+
+// ---------- Inventário ----------
+
+export function InventoryBlock({ c, sheet, rules, update }: BlockProps) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [name, setName] = useState('');
+  const setItem = (id: string, patch: Partial<InventoryItem>, summary: string) => update({ inventory: c.inventory.map((it) => (it.id === id ? { ...it, ...patch } : it)) }, summary);
+  const overloaded = sheet.load.max !== null && sheet.load.used > sheet.load.max;
+  return (
+    <>
+      <div className={s.invHead}>
+        <label className={s.inlineField}>
+          <span>Dinheiro</span>
+          <CommitInput numeric className={s.numInput} value={c.money} onCommit={(v) => update({ money: Number(v) || 0 }, `Dinheiro: ${c.money} → ${Number(v) || 0}`)} />
+        </label>
+        <span className={cx(s.load, overloaded && s.loadOver)}>
+          Carga: {sheet.load.used}
+          {sheet.load.max !== null ? `/${sheet.load.max}` : ''} espaços
+        </span>
+      </div>
+      <ul className={s.invList}>
+        {c.inventory.map((it) => (
+          <li key={it.id} className={cx(s.invItem, it.equipped && s.invEquipped)}>
+            <input
+              type="checkbox"
+              title="Equipado"
+              aria-label={`Equipar ${it.name}`}
+              checked={it.equipped}
+              onChange={(e) => setItem(it.id, { equipped: e.target.checked }, `${it.name} ${e.target.checked ? 'equipado' : 'desequipado'}`)}
+            />
+            <span className={s.invName}>
+              <NameLink system={c.system} uid={it.uid}>
+                {it.name}
+              </NameLink>
+              {it.notes && <span className={uiStyles.muted}> — {it.notes}</span>}
+            </span>
+            <CommitInput numeric className={s.tinyInput} aria-label={`Quantidade de ${it.name}`} value={it.qty} onCommit={(v) => setItem(it.id, { qty: Math.max(0, Number(v) || 0) }, `${it.name}: quantidade ${Number(v) || 0}`)} />
+            <span className={uiStyles.muted} title="Espaços">
+              {it.slots * it.qty}e
+            </span>
+            <Button size="sm" variant="ghost" icon="trash" iconOnly onClick={() => update({ inventory: c.inventory.filter((x) => x.id !== it.id) }, `${it.name} removido do inventário`)}>
+              Remover {it.name}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {!c.inventory.length && <p className={uiStyles.muted}>Inventário vazio.</p>}
+      <div className={uiStyles.row}>
+        <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
+          Do pacote
+        </Button>
+        <form
+          className={uiStyles.row}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            void update({ inventory: [...c.inventory, customItem(name.trim())] }, `${name.trim()} adicionado ao inventário`);
+            setName('');
+          }}
+        >
+          <TextInput aria-label="Novo item" placeholder="Item personalizado" value={name} onChange={(e) => setName(e.target.value)} />
+          <Button type="submit" size="sm" icon="plus">
+            Adicionar
+          </Button>
+        </form>
+      </div>
+      <ContentPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title="Equipamento"
+        system={c.system}
+        contents={rules.contents.filter((x) => ['arma', 'armadura', 'item'].includes(x.type))}
+        onPick={(rc) => {
+          void update({ inventory: [...c.inventory, itemFromContent(rc)] }, `${rc.title} adicionado ao inventário`);
+          setPickerOpen(false);
+        }}
+      />
+    </>
+  );
+}
+
+// ---------- Habilidades ----------
+
+export function AbilitiesBlock({ c, sheet, rules, update }: BlockProps) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [name, setName] = useState('');
+  return (
+    <>
+      {sheet.classFeatures.length > 0 && (
+        <>
+          <h4 className={s.blockSub}>Habilidades de classe</h4>
+          <ul className={s.featureList}>
+            {sheet.classFeatures.map((f) => (
+              <li key={`${f.className}-${f.level}`}>
+                <span className={s.featLevel}>
+                  {f.className} {f.level}
+                </span>{' '}
+                {f.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h4 className={s.blockSub}>Poderes e habilidades</h4>
+      <ul className={s.featureList}>
+        {c.abilities.map((a) => (
+          <li key={a.id}>
+            <NameLink system={c.system} uid={a.uid}>
+              {a.name}
+            </NameLink>
+            {a.source && <span className={uiStyles.muted}> — {a.source}</span>}{' '}
+            <Button size="sm" variant="ghost" icon="x" iconOnly onClick={() => update({ abilities: c.abilities.filter((x) => x.id !== a.id) }, `${a.name} removido`)}>
+              Remover {a.name}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {!c.abilities.length && <p className={uiStyles.muted}>Nenhum poder escolhido.</p>}
+      <div className={uiStyles.row}>
+        <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
+          Poder do pacote
+        </Button>
+        <form
+          className={uiStyles.row}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            void update({ abilities: [...c.abilities, { id: createId(), name: name.trim(), source: 'Personalizado' }] }, `${name.trim()} adicionado`);
+            setName('');
+          }}
+        >
+          <TextInput aria-label="Nova habilidade" placeholder="Habilidade personalizada" value={name} onChange={(e) => setName(e.target.value)} />
+          <Button type="submit" size="sm" icon="plus">
+            Adicionar
+          </Button>
+        </form>
+      </div>
+      <ContentPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title="Poderes"
+        system={c.system}
+        contents={rules.contents.filter((x) => x.type === 'poder')}
+        onPick={(rc) => {
+          void update({ abilities: [...c.abilities, abilityFromContent(rc)] }, `${rc.title} adicionado`);
+          setPickerOpen(false);
+        }}
+      />
+    </>
+  );
+}
+
+// ---------- Magias ----------
+
+export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
+  const confirm = useConfirm();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const resId = adapter.character?.spellResource;
+  const res = sheet.resources.find((r) => r.id === resId);
+
+  const cast = async (name: string, cost: number | null) => {
+    if (!res || cost === null) return;
+    const after = res.current - cost;
+    const ok = await confirm({
+      title: `Lançar ${name}`,
+      message: (
+        <p>
+          Gastar <strong>{cost}</strong> {res.label} ({res.current} → {after}).{after < 0 && ' O personagem não tem pontos suficientes.'}
+        </p>
+      ),
+      confirmLabel: 'Lançar',
+      danger: after < 0,
+    });
+    if (!ok) return;
+    await update({ resources: { ...c.resources, [res.id]: { current: after, temp: res.temp } } }, `${name} lançada: −${cost} ${res.label}`);
+  };
+
+  return (
+    <>
+      <ul className={s.featureList}>
+        {sheet.spells.map((sp) => (
+          <li key={sp.id} className={s.spell}>
+            <span>
+              <NameLink system={c.system} uid={sp.uid}>
+                {sp.name}
+              </NameLink>
+              {sp.circle !== undefined && <span className={uiStyles.muted}> — {sp.circle}º círculo</span>}
+            </span>
+            {sp.cost !== null && res && (
+              <Button size="sm" icon="spark" onClick={() => cast(sp.name, sp.cost)}>
+                {sp.cost} {res.id.toUpperCase()}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" icon="x" iconOnly onClick={() => update({ spells: c.spells.filter((x) => x.id !== sp.id) }, `${sp.name} removida`)}>
+              Remover {sp.name}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {!c.spells.length && <p className={uiStyles.muted}>Nenhuma magia conhecida.</p>}
+      <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
+        Adicionar magia
+      </Button>
+      <ContentPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title="Magias"
+        system={c.system}
+        contents={rules.contents.filter((x) => x.type === 'magia')}
+        onPick={(rc) => {
+          void update({ spells: [...c.spells, spellFromContent(rc, adapter.character)] }, `${rc.title} aprendida`);
+          setPickerOpen(false);
+        }}
+      />
+    </>
+  );
+}
+
+// ---------- Texto ----------
+
+export function StoryBlock({ c, update }: BlockProps) {
+  return (
+    <div className={uiStyles.stack}>
+      <label className={s.inlineField}>
+        <span>Aparência</span>
+        <CommitTextArea rows={3} value={c.appearance ?? ''} onCommit={(v) => update({ appearance: v }, 'Aparência editada')} />
+      </label>
+      <label className={s.inlineField}>
+        <span>História (Markdown)</span>
+        <CommitTextArea rows={8} value={c.story} onCommit={(v) => update({ story: v }, 'História editada')} />
+      </label>
+      {c.story && (
+        <details>
+          <summary>Visualizar</summary>
+          <Markdown source={c.story} />
+        </details>
+      )}
+    </div>
+  );
+}
+
+export function NotesBlock({ c, update }: BlockProps) {
+  return <CommitTextArea rows={8} aria-label="Anotações" value={c.notes} onCommit={(v) => update({ notes: v }, 'Anotações editadas')} />;
+}
+
+export const BLOCK_COMPONENTS: Record<string, (p: BlockProps) => ReactNode> = {
+  identity: IdentityBlock,
+  attributes: AttributesBlock,
+  combat: CombatBlock,
+  skills: SkillsBlock,
+  inventory: InventoryBlock,
+  abilities: AbilitiesBlock,
+  spells: SpellsBlock,
+  story: StoryBlock,
+  notes: NotesBlock,
+};

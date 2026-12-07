@@ -1,0 +1,57 @@
+import { expect, test } from '@playwright/test';
+import { characterTestPackage } from '../fixtures/character-package';
+
+test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano e desfaz', async ({ page }) => {
+  // Instala o pacote fictício de fichas.
+  await page.goto('./#/pacotes');
+  await page.getByRole('button', { name: 'Importar', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'teste-fichas.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(characterTestPackage())),
+  });
+  await dialog.getByRole('button', { name: 'Instalar pacote' }).click();
+  await expect(page.getByRole('heading', { name: 'Pacote de Teste de Fichas', level: 1 })).toBeVisible();
+
+  // Criador.
+  await page.goto('./#/personagens/novo');
+  await page.getByLabel('Nome do personagem').fill('Herói de Teste');
+  await page.getByRole('button', { name: /Próximo: Raça/ }).click();
+  await page.getByRole('option', { name: /Povo Teste/ }).click();
+  await expect(page.getByText('FOR +1')).toBeVisible();
+  await page.getByRole('button', { name: /Próximo: Classe/ }).click();
+  await page.getByRole('option', { name: /Guardião/ }).click();
+  await page.getByRole('button', { name: /Próximo: Atributos/ }).click();
+  await page.getByLabel('Força (base)').selectOption('2');
+  await page.getByLabel('Destreza (base)').selectOption('1');
+  await page.getByLabel('Constituição (base)').selectOption('2');
+  await expect(page.getByText('5 / 5')).toBeVisible();
+  await page.getByRole('button', { name: '9 Revisão' }).click();
+  await expect(page.getByText('Nenhum problema encontrado.')).toBeVisible();
+  await page.getByRole('button', { name: 'Criar personagem' }).click();
+
+  // Ficha.
+  await expect(page).toHaveURL(/#\/personagens\/[0-9a-f-]+$/);
+  await expect(page.getByRole('heading', { name: 'Herói de Teste' })).toBeVisible();
+  await expect(page.getByLabel('Pontos de Vida: 13 de 13')).toBeVisible();
+  await expect(page.getByLabel('Pontos de Mana: 2 de 2')).toBeVisible();
+
+  // Rolagem de perícia (Briga treinada: +5).
+  await page.getByTitle('Rolar Briga').click();
+  const rolls = page.getByRole('complementary', { name: 'Rolagens' });
+  await expect(rolls.getByText('Briga')).toBeVisible();
+
+  // Dano e desfazer pelo histórico.
+  await page.getByLabel('Quantidade de Pontos de Vida').fill('4');
+  await page.getByRole('button', { name: 'Dano', exact: true }).click();
+  await expect(page.getByLabel('Pontos de Vida: 9 de 13')).toBeVisible();
+  await page.getByRole('button', { name: 'Histórico' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Desfazer' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+  await expect(page.getByLabel('Pontos de Vida: 13 de 13')).toBeVisible();
+
+  // Lista de personagens.
+  await page.goto('./#/personagens');
+  await expect(page.getByText('Herói de Teste')).toBeVisible();
+});

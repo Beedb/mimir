@@ -1,0 +1,207 @@
+/**
+ * Contrato dos adaptadores de sistema.
+ *
+ * O adaptador descreve a ESTRUTURA de um sistema (tipos de conteúdo, campos,
+ * atributos, recursos, blocos de ficha, chaves de valores derivados).
+ * As REGRAS (fórmulas, valores, textos) vêm sempre dos pacotes — o adaptador
+ * não inventa conteúdo nem números.
+ */
+import type { Category, Entry } from '@/core/packages/schema';
+import type { CharacterRecord } from '@/core/characters/types';
+import type { SystemRules } from '@/core/characters/systemRules';
+import type { DerivedResult, EvalContext, ValidationIssue, ValidationState } from '@/core/rules-engine';
+
+export type FieldKind = 'text' | 'longtext' | 'number' | 'boolean' | 'select' | 'list' | 'expression';
+
+export interface FieldDef {
+  key: string;
+  label: string;
+  kind: FieldKind;
+  options?: string[];
+  help?: string;
+  placeholder?: string;
+}
+
+export interface EntryTypeDef {
+  id: string;
+  label: string;
+  plural: string;
+  /** Categoria sugerida ao criar um assunto deste tipo. */
+  defaultCategory?: string;
+  /** Campos do editor estruturado. */
+  fields: FieldDef[];
+  /** Seções sugeridas para a página de leitura. */
+  suggestedSections?: { id: string; title: string }[];
+  /** O tipo aceita blocos mecânicos (requisitos, modificadores, ações, progressão). */
+  mechanics?: { requirements?: boolean; modifiers?: boolean; actions?: boolean; progression?: boolean; formulas?: boolean };
+}
+
+export interface AttributeDef {
+  id: string;
+  label: string;
+  abbr: string;
+}
+
+export interface DerivedKeyDef {
+  key: string;
+  label: string;
+  description: string;
+}
+
+export interface SheetBlockDef {
+  id: string;
+  label: string;
+  kind: 'identity' | 'attributes' | 'combat' | 'skills' | 'inventory' | 'abilities' | 'spells' | 'story' | 'notes' | 'custom';
+}
+
+export interface SystemAdapter {
+  id: string;
+  name: string;
+  shortName: string;
+  description: string;
+  publisher?: string;
+  /** "ativo": adaptador implementado. "planejado": ainda sem adaptador. */
+  status: 'ativo' | 'planejado';
+  /** Cor de destaque do sistema (variável CSS ou cor). */
+  accent: string;
+  entryTypes: EntryTypeDef[];
+  defaultCategories: Category[];
+  attributes: AttributeDef[];
+  resources: { id: string; label: string }[];
+  derivedKeys: DerivedKeyDef[];
+  sheetBlocks: SheetBlockDef[];
+  /** Suporte a personagens e fichas (fase 5). Ausente: o sistema só tem biblioteca. */
+  character?: CharacterSupport;
+  /**
+   * Tipo de conteúdo das criaturas/adversários (fichas avançadas de NPC, geradores de encontro).
+   * `levelField`: campo de nível de desafio (ND, patamar…); `kindField`: campo de tipo da criatura.
+   */
+  creature?: { type: string; levelField?: string; levelLabel?: string; kindField?: string };
+}
+
+// ---------- Personagens ----------
+
+export interface SheetAttribute {
+  id: string;
+  label: string;
+  abbr: string;
+  base: number;
+  bonus: number;
+  total: number;
+}
+
+export interface SheetSkill {
+  /** Id da entrada da perícia no pacote. */
+  id: string;
+  uid: string;
+  name: string;
+  attribute: string;
+  trained: boolean;
+  other: number;
+  total: number;
+  onlyTrained: boolean;
+  armorPenalty: boolean;
+  classSkill: boolean;
+}
+
+export interface SheetAttack {
+  itemId: string;
+  name: string;
+  attack: number;
+  /** Fórmula de dano já com o bônus (ex.: "1d8+3"). */
+  damage: string;
+  critical?: string;
+  range?: string;
+  damageType?: string;
+}
+
+export interface SheetSpell {
+  id: string;
+  name: string;
+  circle?: number;
+  /** Custo em recurso (ex.: PM); null quando o pacote não define. */
+  cost: number | null;
+  uid?: string;
+}
+
+export interface SheetIssue extends ValidationIssue {
+  /** Identificador estável, usado para liberar exceções. */
+  id: string;
+}
+
+export interface ClassFeature {
+  className: string;
+  level: number;
+  text: string;
+}
+
+export interface ComputedSheet {
+  attributes: SheetAttribute[];
+  derived: DerivedResult;
+  resources: { id: string; label: string; max: number; current: number; temp: number }[];
+  skills: SheetSkill[];
+  attacks: SheetAttack[];
+  spells: SheetSpell[];
+  classFeatures: ClassFeature[];
+  load: { used: number; max: number | null };
+  issues: SheetIssue[];
+  state: ValidationState;
+  /** Contexto de avaliação (para rolagens e fórmulas livres). */
+  context: EvalContext;
+  /** Nível indicado pela experiência (quando houver tabela). */
+  levelByXp: number | null;
+  nextLevelXp: number | null;
+}
+
+export interface RaceBonusInfo {
+  fixed: Record<string, number>;
+  /** Bônus livres (ex.: "+1 em três atributos diferentes"). */
+  free?: { count: number; amount: number; exclude: string[] };
+  /** Variantes (ex.: duas heranças com bônus diferentes). */
+  variants?: { label: string; fixed: Record<string, number> }[];
+}
+
+export interface PointBuy {
+  budget: number;
+  /** Custo de cada valor de atributo. */
+  costs: Record<number, number>;
+  min: number;
+  max: number;
+}
+
+export interface ClassSkillInfo {
+  /** Perícias concedidas (ids de entradas). */
+  fixed: string[];
+  /** Grupos "X ou Y": escolhe uma de cada. */
+  alternatives: string[][];
+  /** Quantidade de perícias à escolha. */
+  choose: number;
+  options: string[];
+}
+
+export interface CharacterSupport {
+  /** Valor inicial de um atributo. */
+  defaultAttributeValue: number;
+  /** Fórmula de rolagem de atributos (método "rolagem"). */
+  attributeRoll?: string;
+  /** Converte o total rolado em valor de atributo (tabela do pacote). */
+  rollToValue?(rules: SystemRules, total: number): number | undefined;
+  pointBuy(rules: SystemRules): PointBuy | null;
+  raceBonuses(entry: Entry | undefined): RaceBonusInfo;
+  classSkills(entry: Entry | undefined, rules: SystemRules): ClassSkillInfo;
+  /** XP mínimo de cada nível (índice 0 = nível 1); null sem tabela. */
+  xpTable(rules: SystemRules): number[] | null;
+  /** Fórmula ou valor do dinheiro inicial do nível. */
+  startingMoney(rules: SystemRules, level: number): string | null;
+  /** Itens e perícias sugeridos pela origem. */
+  originInfo(entry: Entry | undefined): { items: string[]; benefits: string[] };
+  /** Nomes dos poderes concedidos pela divindade. */
+  deityPowers(entry: Entry | undefined): string[];
+  /** Habilidades de raça. */
+  raceAbilities(entry: Entry | undefined): string[];
+  /** Círculo de uma magia do pacote. */
+  spellCircle(entry: Entry | undefined): number | undefined;
+  /** Rótulo do recurso gasto ao lançar magias. */
+  spellResource?: string;
+  computeSheet(character: CharacterRecord, rules: SystemRules, opts?: { missing?: 'error' | 'zero' }): ComputedSheet;
+}

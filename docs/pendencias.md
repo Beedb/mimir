@@ -1,0 +1,43 @@
+# Lacunas e especificações pendentes
+
+## Depende de você (conteúdo)
+
+- **Pacotes do Tormenta20**: nenhum conteúdo de regras foi incluído. Crie-os pelo armário ou importe JSON.
+- **Fórmulas derivadas** (`defesa`, `pvMax`, `pmMax`, `deslocamento`, `carga`…): o adaptador só declara as
+  chaves; as expressões devem vir do pacote básico.
+- **Campos estruturados** de cada tipo: revise em `src/systems/tormenta20/adapter.ts` se cobrem o que você
+  quer registrar (ex.: atributos de armas, círculos de magia).
+
+## Fases seguintes (ainda não implementadas — exibidas como "em construção")
+
+| Fase | Módulo |
+|---|---|
+| 7 | Combate |
+| 8 | Biblioteca de Imagens, Mapas |
+
+As tabelas do banco para essas fases já existem.
+
+## Especificações em aberto
+
+- Fichas: só o Tormenta20 tem adaptador de fichas. Escolhas de origem (benefícios) e poderes por nível são
+  marcadas manualmente na ficha; a verificação de requisitos de poderes depende de `mechanics.requirements`
+  (o pacote convertido do Obsidian traz os pré-requisitos só como texto). Custo de aprimoramentos de magias
+  não é somado automaticamente.
+- Campanhas: um personagem fica em uma campanha por vez (para levá-lo a outra, transfira — é criada uma cópia).
+- Geradores: listas de nomes, eventos, ganchos etc. não vêm prontas (não inventamos conteúdo); crie ou importe as
+  suas. Geradores de tabela dependem das tabelas do pacote ("Tesouros" procura títulos com "tesouro";
+  "Recompensas", riquezas/itens/poções/itens mágicos). "Artefatos" procura assuntos marcados como artefato.
+- Encontros: o gerador sorteia criaturas por ND, tipo e etiqueta, sem cálculo de dificuldade do grupo — o
+  balanceamento e a integração com o combate ficam para a fase 7.
+- NPC gerado não recebe estatísticas: a ficha avançada é preenchida à mão ou copiada de uma ameaça do pacote.
+- Vínculo com o original: só as notas são do registro vinculado; para editar o resto, desvincule (vira cópia).
+- Regras de escolha na progressão (`choices`) ainda não são aplicadas automaticamente.
+- Daggerheart: adaptador só de estrutura (categorias por capítulo, tipos de conteúdo e campos do editor); sem
+  fichas de personagem. Os rótulos dos campos ("Patamar", "Pontos de fadiga", "Limiares de dano"…) devem ser
+  conferidos com a edição em português usada. O script do Obsidian ainda não converte imagens nem lê os blocos
+  de estatísticas de adversários/ambientes para os campos estruturados (ficam no texto) — isso depende das notas
+  transcritas. Ferramentas do mestre usam "Adversário" e "Patamar" no lugar de "Ameaça" e "ND".
+- Idioma: somente pt-BR.
+- Biblioteca Documental: sem OCR (por decisão do documento mestre); PDFs escaneados não têm texto pesquisável.
+  Exportar "para PDF" usa a impressão do navegador (Imprimir → Salvar como PDF). DOCX/ODT são exibidos de forma
+  estruturada (sem fidelidade de paginação do Word/LibreOffice). PDFs protegidos por senha não são abertos.
