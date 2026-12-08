@@ -77,21 +77,28 @@ async function convertImages(avisos) {
     if (!['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) continue;
     const src = `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${readFileSync(join(dir, f)).toString('base64')}`;
     IMAGE_DATA[f] = await page.evaluate(
-      async ({ src, maxW }) => {
+      async ({ src, maxW, maxLen }) => {
         const img = new Image();
         img.src = src;
         await img.decode();
-        const scale = Math.min(1, maxW / img.naturalWidth);
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.naturalWidth * scale);
-        c.height = Math.round(img.naturalHeight * scale);
-        const ctx = c.getContext('2d');
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, c.width, c.height);
-        ctx.drawImage(img, 0, 0, c.width, c.height);
-        return c.toDataURL('image/webp', 0.82);
+        // Páginas inteiras (fichas) passam do limite de uma seção: baixa a qualidade e,
+        // se preciso, a largura até caber, para a imagem ficar no texto e não virar capa.
+        let out = '';
+        for (const [w, q] of [[maxW, 0.82], [maxW, 0.7], [maxW, 0.6], [900, 0.6], [800, 0.6], [800, 0.5]]) {
+          const scale = Math.min(1, w / img.naturalWidth);
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.naturalWidth * scale);
+          c.height = Math.round(img.naturalHeight * scale);
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/webp', q);
+          if (out.length <= maxLen) break;
+        }
+        return out;
       },
-      { src, maxW: 1000 },
+      { src, maxW: 1000, maxLen: 190_000 },
     );
   }
   await browser.close();
