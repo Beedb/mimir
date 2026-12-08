@@ -80,6 +80,7 @@ export function characterTestPackage(): PackageInput {
             pericias: ['Briga (For) ou Mira (Des)', 'Resistência (Con)'],
             periciasEscolha: 'mais 1 a sua escolha entre Alerta (Sab) e Furtividade (Des)',
             proficiencias: ['Armas marciais'],
+            atributoChave: ['Sabedoria', 'Carisma'],
           },
           progression: [
             { level: 1, note: 'Guarda firme' },
@@ -151,6 +152,45 @@ export function characterTestPackage(): PackageInput {
         },
       },
       { id: 'aumento-teste', type: 'poder', title: 'Aumento Teste', category: 'magia', sections: [], mechanics: { fields: { aumentoAtributo: 1 } } },
+      {
+        id: 'precisao-teste',
+        type: 'poder',
+        title: 'Precisão Teste',
+        category: 'magia',
+        sections: [],
+        mechanics: {
+          fields: { situacoes: ['precisao|Precisão'] },
+          modifiers: [
+            { target: 'critico.margem', op: 'add', value: '2', condition: 'situacao.precisao > 0' },
+            { target: 'critico.multiplicador', op: 'add', value: '1', condition: 'situacao.precisao > 0' },
+            { target: 'dano.passo', op: 'add', value: '1', condition: 'situacao.precisao > 0' },
+          ],
+        },
+      },
+      {
+        id: 'coragem-teste',
+        type: 'poder',
+        title: 'Coragem Teste',
+        category: 'magia',
+        sections: [],
+        mechanics: { modifiers: [{ target: 'resistencias.medo', op: 'add', value: '2' }, { target: 'cdMagia', op: 'add', value: '1' }] },
+      },
+      {
+        id: 'par-teste',
+        type: 'poder',
+        title: 'Par Teste',
+        category: 'magia',
+        sections: [],
+        mechanics: { fields: { situacoes: ['duas|Duas armas'] }, modifiers: [{ target: 'ataque', op: 'add', value: '-2', condition: 'situacao.duas > 0 and possui.ambi_teste == 0' }] },
+      },
+      {
+        id: 'ambi-teste',
+        type: 'poder',
+        title: 'Ambi Teste',
+        category: 'magia',
+        sections: [],
+        mechanics: { fields: { situacoes: ['duas|Duas armas'] }, modifiers: [{ target: 'ataque', op: 'add', value: '-2', condition: 'situacao.duas > 0 and possui.par_teste == 0' }] },
+      },
       { id: 'espinho-teste', type: 'poder', title: 'Espinho Teste', category: 'poderes-tormenta', sections: [] },
       { id: 'olho-teste', type: 'poder', title: 'Olho Teste', category: 'poderes-tormenta', sections: [] },
     ],
@@ -168,6 +208,7 @@ export function characterTestPackage(): PackageInput {
         bonusAtaque: 'if(arma.distancia, pericias.mira, pericias.briga)',
         bonusDano: 'if(arma.distancia, 0, atributos.for)',
         custoMagia: 'magia.circulo * 2',
+        cdEfeito: '10 + floor(nivel / 2) + efeito.atributo',
       },
       tables: [
         {
@@ -187,6 +228,12 @@ export function characterTestPackage(): PackageInput {
           title: 'Tabela 1-4: Níveis (teste)',
           columns: ['Nível', 'XP'],
           rows: [{ cells: ['1º', '0'] }, { cells: ['2º', '500'] }, { cells: ['3º', '1.500'] }],
+        },
+        {
+          id: 'tabela-3-2-dano-teste',
+          title: 'Tabela 3-2: Dano (teste)',
+          columns: ['–1 Passo', 'Normal', '+1 Passo', '+2 Passos'],
+          rows: [{ cells: ['1d2', '1d4', '1d6', '1d8'] }, { cells: ['1d6', '1d8 ou 2d4', '1d10', '2d6'] }, { cells: ['1d8', '1d10', '2d6', '2d8 (máximo)'] }],
         },
         {
           id: 'tabela-3-1-dinheiro',

@@ -113,6 +113,8 @@ export interface CharacterRecord extends BaseRecord {
   raceVariant?: number;
   origin?: ContentRef;
   deity?: ContentRef;
+  /** Atributo-chave escolhido por classe (uid da classe → id do atributo), quando a classe oferece opções. */
+  keyAttributes?: Record<string, string>;
   /** Subclasse (sistemas que a usam, como Daggerheart). */
   subclass?: ContentRef;
   classes: ClassLevel[];

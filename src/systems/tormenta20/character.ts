@@ -18,14 +18,29 @@ import type {
   ComputedSheet,
   RaceBonusInfo,
   SheetAttack,
+  SheetDcs,
   SheetIssue,
+  SheetResistance,
   SheetSkill,
   SheetSituation,
   SheetSpell,
 } from '../types';
 
 /** Fórmulas avaliadas por item (perícia, arma, magia) — fora do cálculo global. */
-const PER_ITEM = new Set(['valorPericia', 'bonusAtaque', 'bonusDano', 'custoMagia']);
+const PER_ITEM = new Set(['valorPericia', 'bonusAtaque', 'bonusDano', 'custoMagia', 'cdEfeito']);
+
+/** Rótulos das resistências específicas (alvo "resistencias.<chave>"). */
+const RESIST_LABELS: Record<string, string> = {
+  medo: 'Medo',
+  mental: 'Efeitos mentais',
+  veneno: 'Veneno',
+  magia: 'Magia',
+  magiaDivina: 'Magia divina',
+  tormenta: 'Tormenta e lefeu',
+  armadilhas: 'Armadilhas',
+  danoPsiquico: 'Dano psíquico',
+  doenca: 'Doenças',
+};
 
 const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
 
@@ -350,6 +365,12 @@ function computeT20Sheet(
     // Níveis em cada classe, pela id da classe no pacote (ex.: niveis.arcanista).
     niveis: Object.fromEntries(c.classes.map((cl) => [cl.uid.slice(cl.uid.indexOf(':') + 1), cl.levels])),
     // Quantidade de poderes por categoria do pacote (ex.: poderes da Tormenta escalam com isso).
+    // Poderes possuídos, pela id do assunto com "_" no lugar de "-" (ex.: possui.poder_estilo_de_duas_armas).
+    possui: c.abilities.reduce<Record<string, number>>((acc, a) => {
+      const id = a.uid ? findContent(rules, a.uid)?.entryId : undefined;
+      if (id) acc[id.replace(/-/g, '_')] = (acc[id.replace(/-/g, '_')] ?? 0) + 1;
+      return acc;
+    }, {}),
     poderes: {
       tormenta:
         c.abilities.filter((a) => a.uid && findContent(rules, a.uid)?.data.category === 'poderes-tormenta').length +
@@ -376,7 +397,8 @@ function computeT20Sheet(
   for (const m of modifiers.splice(0).flatMap((m) => (m.target === 'pericias.*' ? allSkillIds.map((id) => ({ ...m, target: `pericias.${id}` })) : [m]))) modifiers.push(m);
 
   const globalFormulas = Object.fromEntries(Object.entries(formulas).filter(([k]) => !PER_ITEM.has(k)));
-  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.');
+  // Alvos avaliados fora do cálculo global: por arma (ataque, dano, crítico), resistências e CD de magias.
+  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t === 'cdMagia';
   const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && !isAttackTarget(m.target));
   const globalOverrides = Object.fromEntries(Object.entries(c.overrides).filter(([k]) => !k.startsWith('pericias.')));
   const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides });
@@ -432,6 +454,7 @@ function computeT20Sheet(
     }
     return [...bySides].filter(([, n]) => n > 0).map(([sides, n]) => `+${n}d${sides}`).join('');
   };
+  const damageTable = findTable(rules, 'tabela-3-2');
   const attacks: SheetAttack[] = c.inventory
     .filter((it) => it.kind === 'arma' && it.equipped)
     .map((it) => {
@@ -442,13 +465,20 @@ function computeT20Sheet(
       const actx = { ...fullCtx, arma: { distancia } };
       const attack = (formulas.bonusAtaque ? safeEval(formulas.bonusAtaque, actx, `ataque de ${it.name}`) : 0) + sumFor('ataque', actx);
       const dmgBonus = (formulas.bonusDano ? safeEval(formulas.bonusDano, actx, `dano de ${it.name}`) : 0) + sumFor('dano', actx);
-      const dice = (str(f.dano) || '0') + diceFor(actx);
+      const steps = Math.trunc(sumFor('dano.passo', actx));
+      const baseDice = str(f.dano) || '0';
+      const dice = (steps && damageTable ? stepDamage(baseDice, steps, damageTable) : baseDice) + diceFor(actx);
+      const crit = parseCritical(str(f.critico));
+      const threat = crit ? Math.max(2, crit.threat - Math.trunc(sumFor('critico.margem', actx))) : undefined;
+      const multiplier = crit ? Math.max(2, crit.multiplier + Math.trunc(sumFor('critico.multiplicador', actx))) : undefined;
       return {
         itemId: it.id,
         name: it.name,
         attack,
         damage: dmgBonus ? `${dice}${dmgBonus > 0 ? '+' : ''}${dmgBonus}` : dice,
-        critical: str(f.critico) || undefined,
+        critical: crit ? formatCritical(threat!, multiplier!) : undefined,
+        threat,
+        multiplier,
         range: alcance && alcance !== '—' ? alcance : undefined,
         damageType: str(f.tipoDano) || undefined,
       };
@@ -461,6 +491,38 @@ function computeT20Sheet(
     const enhancements = parseEnhancements(str(fieldsOf(findContent(rules, sp.uid)?.data).aprimoramentos));
     return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}) };
   });
+
+  // Resistências específicas (alvo "resistencias.<chave>"), com as condições avaliadas na ficha.
+  const resistances: SheetResistance[] = [];
+  for (const m of modifiers) {
+    if (!m.target.startsWith('resistencias.') || m.op !== 'add' || !applies(m, fullCtx)) continue;
+    const key = m.target.slice('resistencias.'.length);
+    const v = safeEval(m.value, fullCtx, `resistência a ${key}`);
+    if (!v) continue;
+    let r = resistances.find((x) => x.key === key);
+    if (!r) resistances.push((r = { key, label: RESIST_LABELS[key] ?? key, value: 0, sources: [] }));
+    r.value += v;
+    if (m.source && !r.sources.includes(m.source)) r.sources.push(m.source);
+  }
+
+  // CD: 10 + metade do nível + atributo (fórmula cdEfeito do pacote); magias usam o atributo-chave da classe.
+  let dcs: SheetDcs | undefined;
+  if (formulas.cdEfeito) {
+    const dcFor = (attr: string) => safeEval(formulas.cdEfeito, { ...fullCtx, efeito: { atributo: atributos[attr] ?? 0 } }, 'CD');
+    const spellBonus = sumFor('cdMagia', fullCtx);
+    dcs = {
+      attributes: attributes.map((a) => ({ id: a.id, abbr: a.abbr, value: dcFor(a.id) })),
+      spells: c.classes.flatMap((cl) => {
+        const options = list(fieldsOf(findContent(rules, cl.uid)?.data).atributoChave)
+          .map((n) => attributeIdFromName(attrs, n))
+          .filter((x): x is string => !!x);
+        if (!options.length) return [];
+        const chosen = c.keyAttributes?.[cl.uid];
+        const attr = chosen && options.includes(chosen) ? chosen : options[0]!;
+        return [{ classUid: cl.uid, className: cl.name, attribute: attr, value: dcFor(attr) + spellBonus, options: [...new Set(options)] }];
+      }),
+    };
+  }
 
   // Recursos.
   const resources = rules.resources.map((r) => {
@@ -575,7 +637,61 @@ function computeT20Sheet(
     levelByXp,
     nextLevelXp,
     situations,
+    ...(resistances.length ? { resistances } : {}),
+    ...(dcs ? { dcs } : {}),
   };
+}
+
+/** "19/x3" → { threat: 19, multiplier: 3 }; "x4" → 20 e 4; "18" → 18 e 2. Vazio → null. */
+export function parseCritical(text: string): { threat: number; multiplier: number } | null {
+  const t = text.replace(/\s/g, '').toLowerCase();
+  if (!t || t === '—' || t === '-') return null;
+  const threat = /^(\d+)/.exec(t);
+  const mult = /x(\d+)/.exec(t);
+  if (!threat && !mult) return null;
+  return { threat: threat ? Number(threat[1]) : 20, multiplier: mult ? Number(mult[1]) : 2 };
+}
+
+/** Escreve o crítico no formato do livro: "19", "x3", "19/x3". */
+export function formatCritical(threat: number, multiplier: number): string {
+  if (threat >= 20) return `x${multiplier}`;
+  return multiplier === 2 ? String(threat) : `${threat}/x${multiplier}`;
+}
+
+const normDice = (d: string) => d.toLowerCase().replace(/\s|\(.*?\)/g, '').replace(/^d/, '1d');
+
+/**
+ * Aumenta (ou diminui) o dano em passos pela tabela de dano de armas do pacote:
+ * cada passo anda uma coluna a partir da coluna "Normal" (ou de onde o dado aparecer).
+ * "1d8/1d10" muda as duas partes. Sem próxima coluna, o dano fica no máximo.
+ */
+export function stepDamage(dice: string, steps: number, table: { columns: string[]; rows: { cells: string[] }[] }): string {
+  const normalCol = Math.max(0, table.columns.findIndex((c) => normalizeSearch(c) === 'normal'));
+  const grid = table.rows.map((r) => r.cells.map((cell) => cell.split(/,|\bou\b/).map(normDice).filter(Boolean)));
+  const one = (start: string): string => {
+    let cur = normDice(start);
+    const dir = steps > 0 ? 1 : -1;
+    for (let i = 0; i < Math.abs(steps); i++) {
+      let next: string | undefined;
+      const inNormal = grid.find((row) => row[normalCol]?.includes(cur) && row[normalCol + dir]?.length);
+      if (inNormal) next = inNormal[normalCol + dir]![0];
+      else
+        for (const row of grid) {
+          const col = row.findIndex((opts) => opts.includes(cur));
+          if (col >= 0 && row[col + dir]?.length) {
+            next = row[col + dir]![0];
+            break;
+          }
+        }
+      if (!next) break;
+      cur = next;
+    }
+    return cur;
+  };
+  return dice
+    .split('/')
+    .map((part) => (/^\d*d\d+$/i.test(part.trim()) || /^\d+$/.test(part.trim()) ? one(part.trim()) : part))
+    .join('/');
 }
 
 /** "- **+1 PM:** aumenta o número de alvos em +1." → { cost: 1, text: "aumenta o número de alvos em +1." } */

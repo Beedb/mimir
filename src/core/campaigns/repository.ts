@@ -203,7 +203,7 @@ export async function unlinkCharacter(campaign: CampaignRecord, characterId: str
 
 /** Partes de uma ficha que podem ser levadas numa transferência seletiva. */
 export const TRANSFER_PARTS = [
-  { id: 'construcao', label: 'Construção (raça, classes, atributos, perícias, nível e XP)', keys: ['race', 'raceVariant', 'origin', 'deity', 'subclass', 'experiences', 'classes', 'level', 'xp', 'progression', 'milestones', 'baseAttributes', 'attributeBonuses', 'attributeMethod', 'skills', 'exceptions'] },
+  { id: 'construcao', label: 'Construção (raça, classes, atributos, perícias, nível e XP)', keys: ['race', 'raceVariant', 'origin', 'deity', 'subclass', 'keyAttributes', 'experiences', 'classes', 'level', 'xp', 'progression', 'milestones', 'baseAttributes', 'attributeBonuses', 'attributeMethod', 'skills', 'exceptions'] },
   { id: 'habilidades', label: 'Habilidades, poderes e magias', keys: ['abilities', 'spells'] },
   { id: 'inventario', label: 'Inventário e dinheiro', keys: ['inventory', 'money'] },
   { id: 'estado', label: 'Estado atual (PV/PM, condições)', keys: ['resources', 'conditions'] },

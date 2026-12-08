@@ -5,7 +5,10 @@
  * de poderes da Tormenta). Bônus situacionais ("contra medo", "para fintar",
  * "até o fim da cena") ficam de fora: continuam só no texto.
  *
- * Alvos: derivados da ficha (defesa, pvMax, pmMax, deslocamento) ou "pericias.<id>".
+ * Alvos: derivados da ficha (defesa, pvMax, pmMax, deslocamento) ou "pericias.<id>";
+ * por arma: "ataque", "dano", "dano.dN" (dados extras), "dano.passo" (Tabela 3-2),
+ * "critico.margem" e "critico.multiplicador"; "resistencias.<tipo>" (bônus em testes
+ * de resistência contra o tipo de efeito) e "cdMagia" (CD para resistir às magias).
  */
 const add = (target, value, condition) => ({ target, op: 'add', value: String(value), ...(condition ? { condition } : {}) });
 const pericias = (ids, value, condition) => ids.map((id) => add(`pericias.${id}`, value, condition));
@@ -73,6 +76,22 @@ export const EFEITOS = {
     ...pericias(['diplomacia', 'intuicao'], 2, 'raca.variante == 0'), // Luz Sagrada (Aggelus): +2 em Diplomacia e Intuição
     ...pericias(['enganacao', 'furtividade'], 2, 'raca.variante == 1'), // Sombras Profanas (Sulfure): +2 em Enganação e Furtividade
   ],
+  // ---- Resistências específicas ("resistência a X +N" / "+N em testes de resistência contra X")
+  lefou: [add('resistencias.tormenta', 5)], // Cria da Tormenta: +5 contra efeitos de lefeu e da Tormenta
+  medusa: [add('resistencias.veneno', 5)], // Natureza Venenosa: resistência a veneno +5
+  'poder-barbaro-supersticao': [add('resistencias.magia', 5)], // resistência a magia +5
+  'poder-lutador-convencido': [add('resistencias.medo', 5), add('resistencias.mental', 5)], // resistência a medo e mental +5
+  'poder-afinidade-com-a-tormenta': [add('resistencias.tormenta', 10)], // +10 contra efeitos da Tormenta
+  'poder-rejeicao-divina': [add('resistencias.magiaDivina', 5)], // resistência a magia divina +5
+  'poder-sangue-ofidico': [add('resistencias.veneno', 5)], // resistência a veneno +5
+  'poder-mente-aberrante': [add('resistencias.mental', TORMENTA)], // resistência a efeitos mentais +1, +1 a cada dois outros poderes da Tormenta
+  'poder-ladino-saqueador-de-tumbas': [add('resistencias.armadilhas', 5)], // +5 em testes de resistência contra armadilhas
+  'poder-origem-coracao-heroico': [add('resistencias.medo', 2)], // +2 em testes de resistência contra medo
+  'poder-origem-estoico': [add('resistencias.medo', 2), add('resistencias.danoPsiquico', 2)], // +2 contra medo e dano psíquico
+  // ---- Crítico, passo de dano e CD
+  'poder-barbaro-critico-brutal': [add('critico.multiplicador', 1, 'not(arma.distancia)')], // +1 no multiplicador com armas corpo a corpo (e de arremesso)
+  guerreiro: [add('dano.passo', 1, 'niveis.guerreiro >= 20')], // Campeão (20º nível): o dano de todos os ataques aumenta em um passo
+  'poder-arcanista-fortalecimento-arcano': [add('cdMagia', 'if(niveis.arcanista >= 13, 2, 1)')], // CD +1; +2 se lança magias de 4º círculo (13º nível)
   // Golem: montado no script a partir das perícias com penalidade de armadura.
   // ---- Poderes de origem (só os bônus sem condição)
   'poder-origem-atletico-e-esforcado': pericias(['atletismo', 'fortitude'], 2), // +2 em testes de Atletismo e Fortitude
@@ -108,6 +127,14 @@ const on = (k) => `situacao.${k} > 0`;
 const melee = (k) => `situacao.${k} > 0 and not(arma.distancia)`;
 const RES = ['fortitude', 'reflexos', 'vontade'];
 const sit = (situacoes, modifiers) => ({ situacoes, modifiers });
+const marcaDados = (cond) => [
+  add('dano.d4', 'if(situacao.marca == 1, 1, 0)', cond),
+  add('dano.d8', 'if(situacao.marca == 2, 1, if(situacao.marca == 4, 2, 0))', cond),
+  add('dano.d12', 'if(situacao.marca == 3, 1, 0)', cond),
+  add('dano.d10', 'if(situacao.marca == 5, 2, 0)', cond),
+];
+// Duas armas: "sofre –2 em todos os testes de ataque"; com Estilo de Duas Armas e Ambidestria, sem penalidade.
+const DUAS = 'duasArmas|Duas armas (agredir)';
 
 export const SITUACOES = {
   // ---- Habilidades de classe
@@ -116,11 +143,10 @@ export const SITUACOES = {
   // Inspiração: +1 em testes de perícia; a cada quatro níveis, +2 PM para +1.
   bardo: sit(['inspiracao|Inspiração|floor(niveis.bardo / 4) + 1|1'], [add('pericias.*', 'situacao.inspiracao', on('inspiracao'))]),
   // Marca da Presa: +1d4 no dano; com PM extras, segue a tabela (1d8, 1d12, 2d8, 2d10).
-  cacador: sit(['marca|Marca da Presa|floor(niveis.cacador / 4) + 1|1'], [
-    add('dano.d4', 'if(situacao.marca == 1, 1, 0)', on('marca')),
-    add('dano.d8', 'if(situacao.marca == 2, 1, if(situacao.marca == 4, 2, 0))', on('marca')),
-    add('dano.d12', 'if(situacao.marca == 3, 1, 0)', on('marca')),
-    add('dano.d10', 'if(situacao.marca == 5, 2, 0)', on('marca')),
+  // Mestre Caçador (20º nível): pode pagar 5 PM para +2 na margem de ameaça contra a criatura marcada.
+  cacador: sit(['marca|Marca da Presa|floor(niveis.cacador / 4) + 1|1', 'mestreCacador|Mestre Caçador (5 PM)|1|20'], [
+    ...marcaDados(on('marca')),
+    add('critico.margem', 2, 'situacao.mestreCacador > 0 and situacao.marca > 0'),
   ]),
   // Ataque Furtivo: 1d6 extra; +1d6 a cada dois níveis.
   ladino: sit(['furtivo|Ataque furtivo|1|1'], [add('dano.d6', 'floor((niveis.ladino + 1) / 2)', on('furtivo'))]),
@@ -139,6 +165,11 @@ export const SITUACOES = {
 
   // ---- Poderes gerais
   'poder-estilo-de-duas-maos': sit(['duasMaos|Arma de duas mãos'], [add('dano', 5, melee('duasMaos'))]),
+  // Ataque Preciso: arma corpo a corpo numa mão e nada na outra, +2 na margem de ameaça e +1 no multiplicador.
+  'poder-ataque-preciso': sit(['umaArma|Uma arma, mão livre'], [add('critico.margem', 2, melee('umaArma')), add('critico.multiplicador', 1, melee('umaArma'))]),
+  'poder-estilo-de-duas-armas': sit([DUAS], [add('ataque', -2, 'situacao.duasArmas > 0 and possui.poder_guerreiro_ambidestria + possui.poder_cacador_ambidestria == 0')]),
+  'poder-guerreiro-ambidestria': sit([DUAS], [add('ataque', -2, 'situacao.duasArmas > 0 and possui.poder_estilo_de_duas_armas == 0')]),
+  'poder-cacador-ambidestria': sit([DUAS], [add('ataque', -2, 'situacao.duasArmas > 0 and possui.poder_estilo_de_duas_armas + possui.poder_guerreiro_ambidestria == 0')]),
   'poder-estilo-de-uma-arma': sit(['umaArma|Uma arma, mão livre'], [add('defesa', 2, on('umaArma')), add('ataque', 2, melee('umaArma'))]),
   'poder-estilo-de-arma-longa': sit(['armaLonga|Arma alongada'], [add('ataque', 2, on('armaLonga'))]),
   'poder-foco-em-arma': sit(['focoArma|Arma do Foco em Arma'], [add('ataque', 2, on('focoArma'))]),
@@ -150,10 +181,18 @@ export const SITUACOES = {
   'poder-desarmar-aprimorado': sit(['desarmar|Desarmando'], [add('ataque', 2, on('desarmar'))]),
   'poder-quebrar-aprimorado': sit(['quebrar|Quebrando'], [add('ataque', 2, on('quebrar'))]),
   'poder-finta-aprimorada': sit(['fintar|Fintando'], pericias(['enganacao'], 2, on('fintar'))),
-  'poder-mira-apurada': sit(['mirar|Mirando'], [add('ataque', 2, 'situacao.mirar > 0 and arma.distancia')]),
+  'poder-mira-apurada': sit(['mirar|Mirando'], [add('ataque', 2, 'situacao.mirar > 0 and arma.distancia'), add('critico.margem', 2, 'situacao.mirar > 0 and arma.distancia')]),
   'poder-lobo-solitario': sit(['loboSolitario|Sem aliados em alcance curto'], [add('pericias.*', 1, on('loboSolitario')), add('defesa', 1, on('loboSolitario'))]),
   'poder-torcida': sit(['torcida|Torcida a favor'], [add('pericias.*', 2, on('torcida')), add('defesa', 2, on('torcida'))]),
-  'poder-armas-da-ambicao': sit(['ambicao|Arma proficiente'], [add('ataque', 1, on('ambicao'))]),
+  'poder-armas-da-ambicao': sit(['ambicao|Arma proficiente'], [add('ataque', 1, on('ambicao')), add('critico.margem', 1, on('ambicao'))]),
+  'poder-arsenal-das-profundezas': sit(['arsenal|Azagaia, lança ou tridente'], [add('dano', 2, on('arsenal')), add('critico.multiplicador', 1, on('arsenal'))]),
+  // Katana: +1 na margem de ameaça se for proficiente em armas marciais.
+  'poder-tradicao-de-lin-wu': sit(['katana|Katana'], [add('critico.margem', 1, on('katana'))]),
+  'poder-espada-justiceira': sit(['espadaJusticeira|Espada Justiceira'], [add('dano.passo', 1, melee('espadaJusticeira'))]),
+  // Armamento Aberrante: o dano aumenta em um passo para cada dois outros poderes da Tormenta.
+  'poder-armamento-aberrante': sit(['armamentoAberrante|Arma aberrante'], [add('dano.passo', 'floor((poderes.tormenta - 1) / 2)', on('armamentoAberrante'))]),
+  // Hynne (Arremessador): ataque à distância com funda ou arma de arremesso, dano um passo maior.
+  hynne: sit(['arremessador|Funda ou arma de arremesso'], [add('dano.passo', 1, 'situacao.arremessador > 0 and arma.distancia')]),
   'poder-furia-divina': sit(['furiaDivina|Fúria Divina'], [add('ataque', 2, melee('furiaDivina')), add('dano', 2, melee('furiaDivina'))]),
   'poder-empunhadura-rubra': sit(['empunhaduraRubra|Empunhadura Rubra'], pericias(['luta'], TORMENTA, on('empunhaduraRubra'))),
   'poder-visco-rubro': sit(['viscoRubro|Visco Rubro'], [add('dano', TORMENTA, melee('viscoRubro'))]),
@@ -164,13 +203,23 @@ export const SITUACOES = {
     add('dano', 'situacao.sangueInimigos', 'situacao.sangueInimigos > 0 and situacao.furia > 0'),
   ]),
   'poder-bucaneiro-ataque-acrobatico': sit(['ataqueAcrobatico|Ataque acrobático'], [add('ataque', 2, on('ataqueAcrobatico')), add('dano', 2, on('ataqueAcrobatico'))]),
-  'poder-bucaneiro-en-garde': sit(['enGarde|En Garde (arma leve/ágil)'], [add('defesa', 2, on('enGarde'))]),
+  'poder-bucaneiro-en-garde': sit(['enGarde|En Garde (arma leve/ágil)'], [add('defesa', 2, on('enGarde')), add('critico.margem', 2, melee('enGarde'))]),
+  'poder-bucaneiro-bravata-imprudente': sit(['bravata|Bravata cumprida'], [add('ataque', 2, on('bravata')), add('critico.margem', 2, on('bravata'))]),
+  'poder-bucaneiro-touche': sit(['touche|Touché (2 PM)'], [add('dano.passo', 1, melee('touche')), add('critico.margem', 5, melee('touche'))]),
+  'poder-bucaneiro-abusar-dos-fracos': sit(['alvoComMedo|Alvo sob efeito de medo'], [add('dano.passo', 1, on('alvoComMedo'))]),
+  'poder-bucaneiro-grudar-o-cano': sit(['grudarCano|Arma de fogo em alvo adjacente'], [add('dano.passo', 1, 'situacao.grudarCano > 0 and arma.distancia')]),
   'poder-bucaneiro-esgrimista': sit(['esgrimaBuc|Arma leve ou ágil'], [add('dano', 'min(atributos.int, nivel)', melee('esgrimaBuc'))]),
   'poder-guerreiro-esgrimista': sit(['esgrimaGue|Arma leve ou ágil'], [add('dano', 'min(atributos.int, nivel)', melee('esgrimaGue'))]),
   'poder-bucaneiro-pistoleiro': sit(['armaFogo|Arma de fogo'], [add('dano', 2, on('armaFogo'))]),
   'poder-guerreiro-especializacao-em-arma': sit(['especializacao|Arma especializada'], [add('dano', 2, on('especializacao'))]),
+  // Mestre em Arma: com a arma escolhida (a mesma da Especialização), dano um passo maior.
+  'poder-guerreiro-mestre-em-arma': sit(['especializacao|Arma especializada'], [add('dano.passo', 1, on('especializacao'))]),
   'poder-guerreiro-valentao': sit(['valentaoGue|Alvo caído, desprevenido, flanqueado ou indefeso'], [add('ataque', 2, on('valentaoGue')), add('dano', 2, on('valentaoGue'))]),
   'poder-lutador-valentao': sit(['valentaoLut|Alvo caído, desprevenido, flanqueado ou indefeso'], [add('ataque', 2, on('valentaoLut')), add('dano', 2, on('valentaoLut'))]),
+  // Ponto Fraco: +2 na margem de ameaça contra a criatura marcada; dobra com Inimigo.
+  'poder-cacador-ponto-fraco': sit([], [add('critico.margem', 'if(situacao.inimigo > 0, 4, 2)', on('marca'))]),
+  // Inimigo de (Criatura): dobra os dados de bônus da Marca da Presa contra o tipo escolhido.
+  'poder-cacador-inimigo-de-criatura': sit(['inimigo|Alvo do tipo do Inimigo'], marcaDados('situacao.marca > 0 and situacao.inimigo > 0')),
   'poder-cacador-escaramuca': sit(['escaramuca|Escaramuça (moveu 6m+)'], [add('defesa', 2, on('escaramuca')), ...pericias(['reflexos'], 2, on('escaramuca')), add('dano.d8', 1, on('escaramuca'))]),
   // Escaramuça Superior: os bônus aumentam para +5 e +1d12.
   'poder-cacador-escaramuca-superior': sit([], [add('defesa', 3, on('escaramuca')), ...pericias(['reflexos'], 3, on('escaramuca')), add('dano.d8', -1, on('escaramuca')), add('dano.d12', 1, on('escaramuca'))]),
@@ -179,6 +228,10 @@ export const SITUACOES = {
   'poder-cavaleiro-postura-de-combate-ariete-implacavel': sit(['ariete|Aríete Implacável (investida)|max(1, floor((nivel - 2) / 2) + 1)'], [add('ataque', '1 + situacao.ariete', on('ariete'))]),
   'poder-cavaleiro-postura-de-combate-torre-inabalavel': sit(['torreInabalavel|Torre Inabalável'], [add('defesa', 'atributos.con', on('torreInabalavel'))]),
   'poder-cavaleiro-torre-armada': sit(['torreArmada|Torre Armada (inimigo marcado)'], [add('dano', 5, on('torreArmada'))]),
+  'poder-clerigo-abencoar-arma': sit(['armaAbencoada|Arma abençoada'], [add('dano.passo', 1, on('armaAbencoada'))]),
+  'poder-inventor-ferreiro': sit(['armaPropria|Arma feita por você'], [add('dano.passo', 1, melee('armaPropria'))]),
+  'poder-inventor-cano-raiado': sit(['armaPropria|Arma feita por você'], [add('critico.margem', 1, 'situacao.armaPropria > 0 and arma.distancia')]),
+  'poder-arcanista-magia-pungente': sit(['magiaPungente|Magia Pungente (1 PM)'], [add('cdMagia', 2, on('magiaPungente'))]),
   'poder-paladino-julgamento-divino-vindicacao': sit(['vindicacao|Vindicação (inimigo escolhido)'], [add('ataque', 1, on('vindicacao')), add('dano.d8', 1, on('vindicacao'))]),
   'poder-clerigo-missa-chamado-as-armas': sit(['missaArmas|Missa: Chamado às Armas'], [add('ataque', 1, on('missaArmas')), add('dano', 1, on('missaArmas'))]),
   'poder-clerigo-missa-escudo-divino': sit(['missaEscudo|Missa: Escudo Divino'], [add('defesa', 1, on('missaEscudo')), ...pericias(RES, 1, on('missaEscudo'))]),

@@ -21,7 +21,7 @@ import { layoutFor, normalizeLayout } from '@/core/characters/layout';
 import { listHistory, undo } from '@/core/history/history';
 import { fixedRoller, rollFormula, validateExpression } from '@/core/rules-engine';
 import { tormenta20 } from '@/systems/tormenta20/adapter';
-import { parseEnhancements, parseRaceBonuses, unmetPrerequisites } from '@/systems/tormenta20/character';
+import { formatCritical, parseCritical, parseEnhancements, parseRaceBonuses, stepDamage, unmetPrerequisites } from '@/systems/tormenta20/character';
 import type { CharacterRecord } from '@/core/characters/types';
 
 const support = tormenta20.character!;
@@ -272,7 +272,11 @@ describe('efeitos de poderes (dados fictícios)', () => {
     for (const s of Object.values(SITUACOES) as { situacoes: string[] }[]) for (const d of s.situacoes) expect(d.split('|')[0], d).toMatch(/^[a-zA-Z]+$/);
     for (const mods of all) {
       for (const m of mods) {
-        const ok = m.target === 'pericias.*' || /^dano\.d\d+$/.test(m.target) || (m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target));
+        const ok =
+          m.target === 'pericias.*' ||
+          /^dano\.d\d+$/.test(m.target) ||
+          ['dano.passo', 'critico.margem', 'critico.multiplicador', 'cdMagia'].includes(m.target) ||
+          /^resistencias\.[a-zA-Z]+$/.test(m.target) || (m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target));
         expect(ok, m.target).toBe(true);
         expect(validateExpression(m.value), m.value).toBeNull();
         if (m.condition) expect(validateExpression(m.condition)).toBeNull();
@@ -324,5 +328,58 @@ describe('situações ligáveis (dados fictícios)', () => {
     expect(on.skills.find((s) => s.id === 'briga')!.total).toBe(off.skills.find((s) => s.id === 'briga')!.total + 1);
     expect(on.attacks[0]!.attack).toBe(off.attacks[0]!.attack + 2); // +1 do Furor e +1 de Briga (pericias.*)
     expect(on.attacks[0]!.damage).toBe('1d8+1d6+3');
+  });
+});
+
+describe('crítico, passos de dano, CD, resistências e duas armas (dados fictícios)', () => {
+  const lancaInv = () => {
+    const lanca = findContent(rules, 'teste-fichas:lanca-teste')!;
+    return [{ id: 'i1', uid: lanca.uid, name: lanca.title, kind: 'arma', qty: 1, slots: 2, equipped: true, fields: { ...lanca.data.mechanics!.fields!, tags: lanca.data.tags! } }];
+  };
+  const ref = (id: string) => {
+    const x = findContent(rules, `teste-fichas:${id}`)!;
+    return { id, uid: x.uid, name: x.title };
+  };
+
+  it('lê e escreve o crítico e anda passos na tabela de dano', () => {
+    expect(parseCritical('19/x3')).toEqual({ threat: 19, multiplier: 3 });
+    expect(parseCritical('x4')).toEqual({ threat: 20, multiplier: 4 });
+    expect(parseCritical('18')).toEqual({ threat: 18, multiplier: 2 });
+    expect(parseCritical('—')).toBeNull();
+    expect([formatCritical(20, 3), formatCritical(19, 2), formatCritical(17, 4)]).toEqual(['x3', '19', '17/x4']);
+    const t = rules.tables.find((x) => x.id === 'tabela-3-2-dano-teste')!;
+    expect([1, 2, 3, 4, -1].map((n) => stepDamage('1d8', n, t))).toEqual(['1d10', '2d6', '2d8', '2d8', '1d6']);
+    expect(stepDamage('2d4', 1, t)).toBe('1d10');
+    expect(stepDamage('1d4/1d8', 1, t)).toBe('1d6/1d10');
+  });
+
+  it('situação muda margem, multiplicador e passo de dano da arma', () => {
+    const ab = [ref('precisao-teste')];
+    const off = support.computeSheet(build({ abilities: ab, inventory: lancaInv() }), rules);
+    expect(off.attacks[0]).toMatchObject({ critical: 'x3', threat: 20, multiplier: 3, damage: '1d8+3' });
+    const on = support.computeSheet(build({ abilities: ab, inventory: lancaInv(), situations: { precisao: 1 } }), rules);
+    expect(on.attacks[0]).toMatchObject({ critical: '18/x4', threat: 18, multiplier: 4, damage: '1d10+3' });
+    const custom = support.computeSheet(build({ inventory: lancaInv(), modifiers: [{ id: 'm', target: 'dano.passo', op: 'add', value: '2', source: 'Teste' }] }), rules);
+    expect(custom.attacks[0]!.damage).toBe('2d6+3');
+  });
+
+  it('calcula CD por atributo e das magias, com atributo-chave escolhido', () => {
+    const sheet = support.computeSheet(build({ abilities: [ref('coragem-teste')] }), rules);
+    expect(sheet.dcs!.attributes.find((a) => a.id === 'for')!.value).toBe(13); // 10 + 0 + For 3
+    expect(sheet.dcs!.spells).toEqual([expect.objectContaining({ className: 'Guardião', attribute: 'sab', value: 11, options: ['sab', 'car'] })]);
+    const cls = findContent(rules, 'teste-fichas:guardiao')!;
+    const car = support.computeSheet(build({ abilities: [ref('coragem-teste')], keyAttributes: { [cls.uid]: 'car' } }), rules);
+    expect(car.dcs!.spells[0]).toMatchObject({ attribute: 'car', value: 10 });
+    expect(sheet.resistances).toEqual([{ key: 'medo', label: 'Medo', value: 2, sources: ['Coragem Teste'] }]);
+    expect(support.computeSheet(build(), rules).resistances).toBeUndefined();
+  });
+
+  it('duas armas: –2 no ataque, sem penalidade com os dois poderes', () => {
+    const base = support.computeSheet(build({ inventory: lancaInv() }), rules).attacks[0]!.attack;
+    const one = support.computeSheet(build({ abilities: [ref('par-teste')], inventory: lancaInv(), situations: { duas: 1 } }), rules);
+    expect(one.attacks[0]!.attack).toBe(base - 2);
+    const both = support.computeSheet(build({ abilities: [ref('par-teste'), ref('ambi-teste')], inventory: lancaInv(), situations: { duas: 1 } }), rules);
+    expect(both.situations!.filter((x) => x.key === 'duas')).toHaveLength(1);
+    expect(both.attacks[0]!.attack).toBe(base);
   });
 });

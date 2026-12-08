@@ -43,9 +43,14 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   de Atributo" e "Etiqueta" pedem a escolha ao subir de nível. Bônus situacionais viram botões na ficha
   (`SITUACOES`, campo `situacoes` "chave|Rótulo|máximo|nível"): Fúria, Inspiração, Marca da Presa, Ataque
   Furtivo, Golpe Divino, Ataque Especial, Baluarte, Orgulho, Engenhosidade, estilos, manobras, posturas e
-  similares; com máximo > 1 o botão tem intensidade (PM extras). Ficam só no texto: margem de ameaça e
-  multiplicador de crítico, CDs, resistências a efeitos específicos (medo, veneno…), bônus contra um tipo de
-  criatura (ex.: Valentão está como botão), Estilo de Duas Armas/Ambidestria e efeitos que mudam o passo de dano.
+  similares; com máximo > 1 o botão tem intensidade (PM extras). A ficha também calcula, por arma, margem de
+  ameaça e multiplicador (`critico.margem`/`critico.multiplicador`) e passos de dano (`dano.passo`, pela Tabela
+  3-2 do pacote); CD por atributo e CD das magias (fórmula `cdEfeito`, atributo-chave da classe — o arcanista
+  escolhe na ficha; alvo `cdMagia`); resistências específicas (`resistencias.<tipo>`); e Duas Armas/Ambidestria
+  como botão (–2 no ataque, sem penalidade com os dois poderes; contexto `possui.<id_do_poder>`). Ficam só no
+  texto: ataques desarmados e armas naturais (Lutador, Druida, Corpo Aberrante), Golpe Pessoal, CD de escolas e
+  de venenos específicos, habilidade Adaptável das armas, bônus contra um tipo de criatura (estão como botões) e
+  a restrição "corpo a corpo e de arremesso" (Crítico Brutal vale só corpo a corpo).
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas

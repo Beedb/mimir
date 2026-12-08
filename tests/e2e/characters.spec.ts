@@ -69,6 +69,13 @@ test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano 
   await furor.click();
   await expect(furor).toHaveAttribute('aria-pressed', 'true');
 
+  // CD: a classe do pacote oferece dois atributos-chave; a escolha fica salva na ficha.
+  await expect(page.getByText('CD dos efeitos')).toBeVisible();
+  const chave = page.getByLabel('Atributo-chave de Guardião');
+  await expect(chave).toHaveValue('sab');
+  await chave.selectOption({ label: 'Carisma' });
+  await expect(chave).toHaveValue('car');
+
   // Lista de personagens.
   await page.goto('./#/personagens');
   await expect(page.getByText('Herói de Teste')).toBeVisible();

@@ -139,3 +139,8 @@
 .situationStep:disabled { opacity: 0.4; cursor: default; }
 .situationBtn:focus-visible, .situationStep:focus-visible { outline: 2px solid var(--gold); }
 @media print { .situations { display: none; } }
+.dcList { display: grid; gap: var(--space-1); margin: 0 0 var(--space-2); }
+.dcList dt { font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.dcList dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.dcRow { display: grid; gap: 2px; }
+.dcItem { font-size: var(--text-sm); }

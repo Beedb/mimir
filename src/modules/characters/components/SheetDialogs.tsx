@@ -81,10 +81,23 @@ export function AdjustmentsDialog({ open, onClose, c, sheet, adapter, update }: 
     ...adapter.derivedKeys.filter((k) => k.key in sheet.derived.values).map((k) => ({ id: k.key, label: k.label })),
     { id: 'ataque', label: 'Ataques (todos)' },
     { id: 'dano', label: 'Dano (todos)' },
+    // Alvos por arma, CD e resistências (sistemas cuja ficha os calcula).
+    ...(sheet.dcs
+      ? [
+          { id: 'dano.passo', label: 'Passos de dano (todas as armas)' },
+          { id: 'critico.margem', label: 'Margem de ameaça (todas as armas)' },
+          { id: 'critico.multiplicador', label: 'Multiplicador de crítico (todas as armas)' },
+          { id: 'cdMagia', label: 'CD das magias' },
+          ...[...new Map([...(sheet.resistances ?? []).map((r) => [r.key, r.label] as const), ['medo', 'Medo'], ['mental', 'Efeitos mentais'], ['veneno', 'Veneno'], ['magia', 'Magia']]).entries()].map(([k, l]) => ({
+            id: `resistencias.${k}`,
+            label: `Resistência: ${l}`,
+          })),
+        ]
+      : []),
     ...sheet.skills.map((sk) => ({ id: `pericias.${sk.id}`, label: `Perícia: ${sk.name}` })),
   ];
   const labelOf = (id: string) => targets.find((t) => t.id === id)?.label ?? id;
-  const overridable = targets.filter((t) => t.id !== 'ataque' && t.id !== 'dano');
+  const overridable = targets.filter((t) => t.id === 'defesa' || t.id in sheet.derived.values || t.id.startsWith('pericias.'));
 
   return (
     <Dialog title="Ajustes da ficha" open={open} onClose={onClose} wide>

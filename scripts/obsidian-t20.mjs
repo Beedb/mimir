@@ -381,6 +381,9 @@ for (const rel of listMd(`${D1}/Classes`).filter((r) => !r.endsWith('/Classes.md
     if (i >= 0) fields.periciasEscolha = per.slice(i).replace(/^,\s*/, '').replace(/\.$/, '');
   }
   if (prof) fields.proficiencias = /^nenhuma/i.test(prof) ? [] : splitList(prof);
+  // "Seu atributo-chave para lançar magias é Carisma" (o arcanista tem um por Caminho).
+  const chave = [...new Set([...all.matchAll(/Seu atributo-chave para (?:lançar )?magias é (Força|Destreza|Constituição|Inteligência|Sabedoria|Carisma)/gu)].map((m) => m[1]))];
+  if (chave.length) fields.atributoChave = chave;
   const progression = [];
   for (const m of all.matchAll(/^\|\s*(\d+)º\s*\|(.+)\|\s*$/gm)) {
     const cells = m[2].split('|').map((c) => c.trim()).filter((c) => c && c !== '—' && c !== '-');
@@ -1147,6 +1150,8 @@ const rules = {
     bonusDano: 'if(arma.distancia, 0, atributos.for)',
     // Origens: "Você escolhe dois benefícios da lista".
     beneficiosOrigem: '2',
+    // "A CD ... é 10 + metade do nível do personagem + seu valor num atributo" (Regras do Jogo).
+    cdEfeito: '10 + floor(nivel / 2) + efeito.atributo',
     custoMagia: 'if(magia.circulo <= 1, 1, if(magia.circulo == 2, 3, if(magia.circulo == 3, 6, if(magia.circulo == 4, 10, 15))))',
   },
   tables,
@@ -1162,10 +1167,10 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.9.0',
+  version: '1.10.0',
   origin: 'official',
   description:
-    'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques e custo de magias) e as tabelas do livro.',
+    'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques, CD e custo de magias) e as tabelas do livro.',
   sources: [{ id: SOURCE, title: 'Tormenta20 — Jogo do Ano', abbreviation: 'JdA', publisher: 'Jambô Editora' }],
   categories,
   entries,

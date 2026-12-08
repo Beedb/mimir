@@ -123,7 +123,11 @@ export interface SheetAttack {
   attack: number;
   /** Fórmula de dano já com o bônus (ex.: "1d8+3"). */
   damage: string;
+  /** Crítico já ajustado (ex.: "17/x3"). */
   critical?: string;
+  /** Menor resultado do d20 que ameaça crítico e multiplicador, quando a arma os informa. */
+  threat?: number;
+  multiplier?: number;
   range?: string;
   damageType?: string;
 }
@@ -168,6 +172,24 @@ export interface ComputedSheet {
   nextLevelXp: number | null;
   /** Situações ligáveis na ficha (fúria, postura, alvo desprevenido…) e o valor atual (0 = desligada). */
   situations?: SheetSituation[];
+  /** Bônus em testes de resistência contra efeitos específicos (medo, veneno, magia…). */
+  resistances?: SheetResistance[];
+  /** Classes de dificuldade dos efeitos do personagem. */
+  dcs?: SheetDcs;
+}
+
+export interface SheetResistance {
+  key: string;
+  label: string;
+  value: number;
+  sources: string[];
+}
+
+export interface SheetDcs {
+  /** CD por atributo ("CD Car" no texto de uma habilidade). */
+  attributes: { id: string; abbr: string; value: number }[];
+  /** CD das magias de cada classe conjuradora (pelo atributo-chave). */
+  spells: { classUid: string; className: string; attribute: string; value: number; options: string[] }[];
 }
 
 export interface SheetSituation {

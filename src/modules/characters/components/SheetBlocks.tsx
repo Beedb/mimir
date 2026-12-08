@@ -279,6 +279,54 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
         })}
       </div>
 
+      {sheet.dcs && (
+        <dl className={s.dcList} aria-label="Classes de dificuldade">
+          <dt>CD dos efeitos</dt>
+          <dd>
+            {sheet.dcs.attributes.map((d) => (
+              <span key={d.id} className={s.dcItem} title={`CD ${d.abbr}: 10 + metade do nível + ${d.abbr}`}>
+                {d.abbr} <strong>{d.value}</strong>
+              </span>
+            ))}
+          </dd>
+          {sheet.dcs.spells.map((d) => (
+            <div key={d.classUid} className={s.dcRow}>
+              <dt>CD das magias ({d.className})</dt>
+              <dd>
+                <strong aria-label={`CD das magias de ${d.className}: ${d.value}`}>{d.value}</strong>{' '}
+                {d.options.length > 1 ? (
+                  <Select
+                    aria-label={`Atributo-chave de ${d.className}`}
+                    value={d.attribute}
+                    onChange={(e) => update({ keyAttributes: { ...(c.keyAttributes ?? {}), [d.classUid]: e.target.value } }, `Atributo-chave de ${d.className}: ${adapter.attributes?.find((a) => a.id === e.target.value)?.label ?? e.target.value}`)}
+                  >
+                    {d.options.map((o) => (
+                      <option key={o} value={o}>
+                        {adapter.attributes?.find((a) => a.id === o)?.label ?? o}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <span className={uiStyles.muted}>({adapter.attributes?.find((a) => a.id === d.attribute)?.abbr ?? d.attribute})</span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {(sheet.resistances?.length ?? 0) > 0 && (
+        <div>
+          <strong>Resistências</strong>
+          <div className={s.chips} aria-label="Resistências">
+            {sheet.resistances!.map((r) => (
+              <Badge key={r.key} tone="accent" title={r.sources.join(', ')}>
+                {r.label} {signed(r.value)}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      )}
+
       {sheet.resources.map((r) => (
         <div key={r.id} className={s.resource}>
           <div className={s.resourceHead}>
