@@ -78,7 +78,7 @@ function Detail({ image, onClose }: { image: ImageRecord; onClose: () => void })
       title: 'Excluir imagem',
       message: (
         <p>
-          “{image.name}” sai da biblioteca{used ? ` e ${used} mapa(s) ficarão sem fundo` : ''}. Pode ser desfeito pelo histórico.
+          “{image.name}” sai da biblioteca{used ? ` ; ${used} uso(s) (mapas perdem o fundo, retratos mantêm uma cópia)` : ''}. Pode ser desfeito pelo histórico.
         </p>
       ),
       confirmLabel: 'Excluir',
@@ -174,11 +174,11 @@ function Detail({ image, onClose }: { image: ImageRecord; onClose: () => void })
           </Field>
           <div>
             <strong>Onde é usada</strong>
-            {usages && !usages.length && <p className={s.muted}>Em nenhum mapa.</p>}
+            {usages && !usages.length && <p className={s.muted}>Em nenhum mapa ou retrato.</p>}
             <ul className={s.list}>
               {(usages ?? []).map((u) => (
                 <li key={u.id}>
-                  <Badge>Mapa</Badge> <Link to={u.href}>{u.label}</Link>
+                  <Badge>{{ mapa: 'Mapa', personagem: 'Retrato', npc: 'NPC' }[u.type]}</Badge> <Link to={u.href}>{u.label}</Link>
                 </li>
               ))}
             </ul>

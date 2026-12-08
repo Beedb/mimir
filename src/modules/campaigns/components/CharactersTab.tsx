@@ -1,3 +1,4 @@
+import { PortraitImg } from '@/modules/images/Portrait';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -46,7 +47,7 @@ export function CharactersTab(ctx: CampaignCtx) {
               <div className={s.itemHead}>
                 {ch ? (
                   <Link to={`/personagens/${ch.id}`} className={s.rowLink}>
-                    {ch.portrait ? <img src={ch.portrait} alt="" className={s.portrait} /> : <span className={s.portrait}>{(ch.name || '?').slice(0, 1)}</span>}
+                    <PortraitImg record={ch} className={s.portrait} fallback={<span className={s.portrait}>{(ch.name || '?').slice(0, 1)}</span>} />
                     <span>
                       <span className={s.itemTitle}>{ch.name || 'Sem nome'}</span>
                       <span className={uiStyles.muted}> — {[ch.race?.name, ch.classes.map((x) => `${x.name} ${x.levels}`).join(' / ')].filter(Boolean).join(' • ') || 'construção incompleta'} · nível {ch.level}</span>

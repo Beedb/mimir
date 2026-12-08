@@ -99,6 +99,8 @@ export interface CharacterRecord extends BaseRecord {
   concept?: string;
   /** Data URL de imagem (opcional). */
   portrait?: string;
+  /** Imagem da biblioteca usada como retrato (`portrait` guarda uma cópia da miniatura). */
+  portraitImageId?: string;
   campaignId?: string;
 
   level: number;

@@ -10,7 +10,7 @@
 
 ## Fases
 
-As oito fases planejadas estão implementadas. A página "em construção" continua disponível para módulos futuros.
+As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja `docs/fase-9.md`.
 
 ## Especificações em aberto
 
@@ -28,7 +28,8 @@ As oito fases planejadas estão implementadas. A página "em construção" conti
   desfazer). Daggerheart não tem rolagem de iniciativa: o padrão é ordem livre. Sem mapa/VTT.
 - Imagens: o corte é feito por números (% da imagem), sem recorte arrastando na prévia. Excluir uma imagem
   mantém o arquivo guardado (para desfazer); arquivos órfãos só saem ao restaurar um backup sem eles.
-  "Onde é usada" cobre mapas; retratos de fichas e NPCs continuam sendo imagens próprias (não vêm da biblioteca).
+  "Onde é usada" cobre mapas e retratos. Retratos antigos (enviados antes da biblioteca) continuam como cópia
+  própria até serem trocados pelo seletor.
 - Mapas: sem grade, tokens, névoa de guerra ou medição de distância (não é VTT). A "visão dos jogadores" é
   uma prévia na mesma tela — não há compartilhamento em tempo real com outros dispositivos.
 - Combate: criaturas e NPCs entram com os valores do pacote/ficha (PV, PM, Defesa...); ataques e habilidades não

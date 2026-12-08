@@ -2,14 +2,14 @@
  * Ficha de NPC/inimigo: simples (narrativa) e avançada (estatísticas do sistema).
  * Vínculos mostram os dados do original; só as notas locais são editáveis.
  */
+import { PortraitImg, PortraitPicker } from '@/modules/images/Portrait';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import { notify } from '@/core/notifications/notify';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useConfirm } from '@/app/providers/ConfirmProvider';
 import { useSettings } from '@/app/providers/SettingsProvider';
 import { listCampaigns } from '@/core/campaigns/repository';
-import { readFileAsDataUrl } from '@/core/files/files';
-import { notify } from '@/core/notifications/notify';
 import { copyNpc, deleteNpc, exportNpcs, getNpc, resolveNpc, saveNpc, unlinkNpc, type NpcDraft } from '@/core/npcs/repository';
 import { NPC_KIND_LABEL, type NpcAbility, type NpcKind, type NpcRecord } from '@/core/npcs/types';
 import { resolveSystem } from '@/systems/registry';
@@ -28,7 +28,7 @@ export function NpcPage() {
   const confirm = useConfirm();
   const navigate = useNavigate();
   const { settings } = useSettings();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = useState(false);
   const [newStat, setNewStat] = useState('');
 
   if (record === undefined) return null;
@@ -66,13 +66,15 @@ export function NpcPage() {
     <>
       <header className={s.header}>
         <div className={uiStyles.row} style={{ alignItems: 'center', gap: 'var(--space-3)' }}>
-          {npc.portrait ? (
-            <img src={npc.portrait} alt="" className={`${s.portrait} ${s.portraitLarge}`} />
-          ) : (
-            <span className={`${s.portrait} ${s.portraitLarge}`} aria-hidden="true" style={{ fontSize: '2.5rem' }}>
-              {(npc.name || '?').slice(0, 1).toUpperCase()}
-            </span>
-          )}
+          <PortraitImg
+            record={npc}
+            className={`${s.portrait} ${s.portraitLarge}`}
+            fallback={
+              <span className={`${s.portrait} ${s.portraitLarge}`} aria-hidden="true" style={{ fontSize: '2.5rem' }}>
+                {(npc.name || '?').slice(0, 1).toUpperCase()}
+              </span>
+            }
+          />
           <div>
             <p className={s.eyebrow}>
               <Link to={`/npcs?tipo=${record.kind}`}>{record.kind === 'inimigo' ? 'Inimigos' : 'NPCs'}</Link>
@@ -343,30 +345,16 @@ export function NpcPage() {
             <section className={s.panel}>
               <h2 className={s.panelTitle}>Retrato</h2>
               <div className={s.actions}>
-                <Button size="sm" icon="image" onClick={() => fileRef.current?.click()}>
-                  {record.portrait ? 'Trocar imagem' : 'Escolher imagem'}
+                <Button size="sm" icon="image" onClick={() => setPicking(true)}>
+                  {record.portrait || record.portraitImageId ? 'Trocar imagem' : 'Escolher imagem'}
                 </Button>
-                {record.portrait && (
-                  <Button size="sm" variant="ghost" icon="x" onClick={() => save({ portrait: undefined }, 'retrato removido')}>
+                {(record.portrait || record.portraitImageId) && (
+                  <Button size="sm" variant="ghost" icon="x" onClick={() => save({ portrait: undefined, portraitImageId: undefined }, 'retrato removido')}>
                     Remover
                   </Button>
                 )}
               </div>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                className={s.hiddenInput}
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!f) return;
-                  if (f.size > 2_000_000) return notify.warning('Imagem grande demais (máx. 2 MB).');
-                  await save({ portrait: await readFileAsDataUrl(f) }, 'retrato alterado');
-                }}
-              />
+              <PortraitPicker open={picking} onClose={() => setPicking(false)} current={record.portraitImageId} onPick={(v) => void save(v, 'retrato alterado')} />
             </section>
           )}
           <section className={s.panel}>

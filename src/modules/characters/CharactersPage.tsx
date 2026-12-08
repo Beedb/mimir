@@ -1,6 +1,7 @@
 /**
  * Lista de personagens e modelos: criar, importar, duplicar, exportar e excluir.
  */
+import { PortraitImg } from '@/modules/images/Portrait';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -121,7 +122,7 @@ export function CharactersPage() {
           return (
             <Card key={c.id} className={s.charCard}>
               <Link to={`/personagens/${c.id}`} className={s.charLink}>
-                {c.portrait ? <img src={c.portrait} alt="" className={s.portraitSmall} /> : <span className={s.portraitSmall} aria-hidden="true">{(c.name || '?').slice(0, 1).toUpperCase()}</span>}
+                <PortraitImg record={c} className={s.portraitSmall} fallback={<span className={s.portraitSmall} aria-hidden="true">{(c.name || '?').slice(0, 1).toUpperCase()}</span>} />
                 <span>
                   <span className={s.charName}>{c.name || 'Sem nome'}</span>
                   <span className={s.charMeta}>

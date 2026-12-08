@@ -64,7 +64,7 @@ export async function deleteNpc(n: Pick<NpcRecord, 'id' | 'name' | 'kind'>): Pro
 }
 
 /** Campos de dados (o que um vínculo exibe do original). */
-const DATA_KEYS = ['mode', 'system', 'name', 'concept', 'role', 'attitude', 'location', 'tags', 'description', 'portrait', 'stats', 'abilities', 'kind'] as const;
+const DATA_KEYS = ['mode', 'system', 'name', 'concept', 'role', 'attitude', 'location', 'tags', 'description', 'portrait', 'portraitImageId', 'stats', 'abilities', 'kind'] as const;
 
 /** Copia um NPC: cópia independente ou vínculo (que exibe os dados do original). */
 export async function copyNpc(original: NpcRecord, opts: { mode: 'copia' | 'vinculo'; campaignId?: string; name?: string }): Promise<NpcRecord> {
@@ -175,6 +175,7 @@ const zNpc = z
     description: z.string().max(200000).default(''),
     notes: z.string().max(200000).default(''),
     portrait: z.string().max(3_000_000).regex(/^data:image\//).optional(),
+    portraitImageId: z.string().max(100).optional(),
     stats: z.record(z.string().max(80), z.union([z.string().max(5000), z.number().finite()])).default({}),
     abilities: z.array(z.object({ id: z.string().max(100), name: z.string().max(300), text: z.string().max(20000) })).max(200).default([]),
   })

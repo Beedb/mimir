@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { freshDb } from '../helpers';
 import { clampCrop, fit, normalizeFolder, normalizeTags, outputRect, rotateBy, rotatedSize } from '@/core/images/geometry';
 import { addImage, deleteImage, duplicateGroups, folderTree, imageUsages, listImages, type ImageProbe } from '@/core/images/repository';
+import { newCharacter, saveCharacter } from '@/core/characters/repository';
 import { getMap, mapBacklinks, newLayer, newMap, newMarker, removeLayer, removeMarker, saveMap, visibleMarkers } from '@/core/maps/repository';
 
 const probe: ImageProbe = async () => ({ width: 400, height: 200, thumb: 'data:image/png;base64,' });
@@ -44,7 +45,11 @@ describe('biblioteca de imagens', () => {
     const r = await addImage(png(3), 'reino.png', probe);
     if (r.status !== 'criada') throw new Error();
     const m = await saveMap(newMap(r.image, { name: 'Reino Teste' }), 'Criado', 'criar');
-    expect((await imageUsages(r.image.id)).map((u) => u.id)).toEqual([m.id]);
+    const ch = await saveCharacter(newCharacter('tormenta20', { name: 'Heroína Teste', portraitImageId: r.image.id, portrait: r.image.thumb }), 'Criado', 'criar');
+    expect((await imageUsages(r.image.id)).map((u) => [u.type, u.id])).toEqual([
+      ['mapa', m.id],
+      ['personagem', ch.id],
+    ]);
     await deleteImage(r.image);
     expect(await listImages()).toHaveLength(0);
   });

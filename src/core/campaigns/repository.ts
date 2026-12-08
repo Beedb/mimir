@@ -208,7 +208,7 @@ export const TRANSFER_PARTS = [
   { id: 'inventario', label: 'Inventário e dinheiro', keys: ['inventory', 'money'] },
   { id: 'estado', label: 'Estado atual (PV/PM, condições)', keys: ['resources', 'conditions'] },
   { id: 'ajustes', label: 'Modificadores e valores manuais', keys: ['modifiers', 'overrides'] },
-  { id: 'historia', label: 'Aparência, história e notas', keys: ['appearance', 'story', 'notes', 'portrait'] },
+  { id: 'historia', label: 'Aparência, história e notas', keys: ['appearance', 'story', 'notes', 'portrait', 'portraitImageId'] },
   { id: 'layout', label: 'Organização visual da ficha', keys: ['layout'] },
 ] as const;
 export type TransferPart = (typeof TRANSFER_PARTS)[number]['id'];

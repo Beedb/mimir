@@ -43,6 +43,8 @@ export interface NpcRecord extends BaseRecord {
   description: string;
   notes: string;
   portrait?: string;
+  /** Imagem da biblioteca usada como retrato (`portrait` guarda uma cópia da miniatura). */
+  portraitImageId?: string;
   /** Estatísticas da ficha avançada (chaves = campos do tipo "ameaça" do sistema). */
   stats: Record<string, string | number>;
   abilities: NpcAbility[];

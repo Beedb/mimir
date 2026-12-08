@@ -153,6 +153,7 @@ const zCharacter = z
     player: z.string().max(200).optional(),
     concept: z.string().max(500).optional(),
     portrait: z.string().max(3_000_000).regex(/^data:image\//).optional(),
+    portraitImageId: z.string().max(100).optional(),
     level: z.number().int().min(0).max(100).default(1),
     xp: zNum.default(0),
     progression: z.enum(['nivel', 'xp', 'marcos']).default('nivel'),

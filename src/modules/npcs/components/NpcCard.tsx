@@ -1,3 +1,4 @@
+import { PortraitImg } from '@/modules/images/Portrait';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { NpcDraft } from '@/core/npcs/repository';
@@ -27,7 +28,7 @@ export function NpcCard({ npc, detailed, broken, campaignName, actions }: { npc:
   return (
     <article className={cx(s.card, npc.kind === 'inimigo' && s.cardEnemy)}>
       <Link to={`/npcs/${npc.id}`} className={s.cardHead}>
-        {npc.portrait ? <img src={npc.portrait} alt="" className={s.portrait} /> : <span className={s.portrait} aria-hidden="true">{(npc.name || '?').slice(0, 1).toUpperCase()}</span>}
+        <PortraitImg record={npc} className={s.portrait} fallback={<span className={s.portrait} aria-hidden="true">{(npc.name || '?').slice(0, 1).toUpperCase()}</span>} />
         <span>
           <span className={s.name}>{npc.name}</span>
           {(npc.concept || npc.role) && <span className={s.meta}>{[npc.concept, npc.role].filter(Boolean).join(' · ')}</span>}

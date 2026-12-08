@@ -136,14 +136,22 @@ export function folderTree(list: Pick<ImageRecord, 'folderId'>[]): string[] {
 }
 
 export interface ImageUsage {
-  type: 'mapa';
+  type: 'mapa' | 'personagem' | 'npc';
   id: string;
   label: string;
   href: string;
 }
 
-/** Onde a imagem é usada (mapas que a usam como fundo). */
+/** Onde a imagem é usada: fundo de mapas e retratos de personagens e NPCs. */
 export async function imageUsages(id: string): Promise<ImageUsage[]> {
-  const maps = (await getDb().maps.toArray()) as unknown as { id: string; name: string; imageId?: string }[];
-  return maps.filter((m) => m.imageId === id).map((m) => ({ type: 'mapa', id: m.id, label: m.name, href: `/mapas/${m.id}` }));
+  const db = getDb();
+  type Row = { id: string; name: string; imageId?: string; portraitImageId?: string };
+  const maps = (await db.maps.toArray()) as unknown as Row[];
+  const chars = (await db.characters.toArray()) as unknown as Row[];
+  const npcs = (await db.npcs.toArray()) as unknown as Row[];
+  return [
+    ...maps.filter((m) => m.imageId === id).map((m): ImageUsage => ({ type: 'mapa', id: m.id, label: m.name, href: `/mapas/${m.id}` })),
+    ...chars.filter((c) => c.portraitImageId === id).map((c): ImageUsage => ({ type: 'personagem', id: c.id, label: c.name, href: `/personagens/${c.id}` })),
+    ...npcs.filter((n) => n.portraitImageId === id).map((n): ImageUsage => ({ type: 'npc', id: n.id, label: n.name, href: `/npcs/${n.id}` })),
+  ];
 }

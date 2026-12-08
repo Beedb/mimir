@@ -2,13 +2,12 @@
  * Blocos da ficha. Cada bloco lê o personagem e a ficha calculada e grava
  * alterações pelo `update` (sempre com resumo para o histórico).
  */
+import { PortraitImg, PortraitPicker } from '@/modules/images/Portrait';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useConfirm } from '@/app/providers/ConfirmProvider';
 import type { SystemRules } from '@/core/characters/systemRules';
 import type { CharacterRecord, InventoryItem } from '@/core/characters/types';
-import { notify } from '@/core/notifications/notify';
-import { readFileAsDataUrl } from '@/core/files/files';
 import type { ComputedSheet, SystemAdapter } from '@/systems/types';
 import { Badge, Button, Checkbox, Icon, Markdown, Select, TextInput, uiStyles } from '@/shared/components/uiAll';
 import { createId, nowIso } from '@/shared/utilities/ids';
@@ -40,23 +39,19 @@ function NameLink({ system, uid, children }: { system: string; uid?: string; chi
 
 export function IdentityBlock({ c, sheet, update, adapter }: BlockProps) {
   const [milestone, setMilestone] = useState('');
+  const [picking, setPicking] = useState(false);
   return (
     <div className={s.identity}>
-      <label className={s.portrait} title="Trocar retrato">
-        {c.portrait ? <img src={c.portrait} alt={`Retrato de ${c.name}`} /> : <Icon name="person" size={40} />}
-        <input
-          type="file"
-          accept="image/*"
-          className={s.hiddenInput}
-          aria-label="Retrato"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            if (f.size > 2_000_000) return notify.warning('Imagem muito grande (máx. 2 MB).');
-            await update({ portrait: await readFileAsDataUrl(f) }, 'Retrato alterado');
-          }}
-        />
-      </label>
+      <button type="button" className={s.portrait} title="Trocar retrato" aria-label="Retrato" onClick={() => setPicking(true)}>
+        <PortraitImg record={c} alt={`Retrato de ${c.name}`} fallback={<Icon name="person" size={40} />} />
+      </button>
+      <PortraitPicker
+        open={picking}
+        onClose={() => setPicking(false)}
+        current={c.portraitImageId}
+        onPick={(v) => void update(v, 'Retrato alterado')}
+        onRemove={() => void update({ portrait: undefined, portraitImageId: undefined }, 'Retrato removido')}
+      />
       <div className={s.formGrid}>
         <label className={s.inlineField}>
           <span>Nome</span>
