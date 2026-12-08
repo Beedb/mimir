@@ -12,13 +12,16 @@ import type { SystemRules } from '@/core/characters/systemRules';
 import type { CharacterRecord, InventoryItem } from '@/core/characters/types';
 import type { ComputedSheet, SystemAdapter } from '@/systems/types';
 import { Badge, Button, Checkbox, Dialog, Icon, Markdown, Select, TextInput, uiStyles } from '@/shared/components/uiAll';
-import { createId, nowIso } from '@/shared/utilities/ids';
+import { createId, normalizeSearch, nowIso } from '@/shared/utilities/ids';
 import { cx } from '@/shared/utilities/cx';
 import { abilityFromContent, customItem, itemFromContent, spellFromContent } from '../helpers';
 import { signed } from '../useCharacterData';
 import { CommitInput, CommitTextArea } from './Commit';
 import { ContentPickerDialog } from './ContentPicker';
 import { IssueList } from './IssueList';
+import { spendTogether, TargetPanel, useAttack, type Targeting } from './TargetPanel';
+import { RANGE_METERS } from '@/systems/tormenta20/targeting';
+import type { RollResult } from '@/core/rules-engine';
 import s from '../characters.module.css';
 
 export interface BlockProps {
@@ -27,7 +30,11 @@ export interface BlockProps {
   rules: SystemRules;
   adapter: SystemAdapter;
   update: (patch: Partial<CharacterRecord>, summary: string) => Promise<void>;
-  roll: (formula: string, label: string) => void;
+  roll: (formula: string, label: string) => RollResult | undefined;
+  /** Rola de novo a última rolagem (best: fica com o melhor dos dois resultados). */
+  reroll?: (best: boolean, label: string) => void;
+  /** Painel "Contra o alvo" (compartilhado entre os blocos). */
+  targeting?: Targeting;
 }
 
 const subjectLink = (system: string, uid?: string) => (uid ? `/regras/${system}/assunto/${encodeURIComponent(uid)}` : undefined);
@@ -222,8 +229,9 @@ export function AttributesBlock({ sheet, roll, update, c, adapter }: BlockProps)
 
 // ---------- Combate ----------
 
-export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
+export function CombatBlock({ c, sheet, adapter, update, roll, targeting }: BlockProps) {
   const confirm = useConfirm();
+  const attackWith = useAttack({ c, sheet, adapter, update, roll, targeting });
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [condition, setCondition] = useState('');
 
@@ -252,14 +260,26 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
   const dmg = sheet.damage;
   const [dmgOpts, setDmgOpts] = useState<{ type: string; save: DamageSave; halvers: string[] }>({ type: 'geral', save: 'none', halvers: [] });
   const pmRes = sheet.resources.find((x) => x.id === adapter.character?.spellResource);
+  // Bloqueio com Escudo: RD extra contra este dano (soma na RD geral).
+  const extraRd = (dmg?.reducers ?? []).filter((x) => dmgOpts.halvers.includes(x.key)).reduce((a, x) => a + x.rd, 0);
   const taken = (raw: number) =>
-    dmg ? damageTaken({ amount: raw, type: dmgOpts.type, save: dmgOpts.save, halvings: dmgOpts.halvers.length, evasion: dmg.evasion, rd: dmg.rd, immune: dmg.immune }) : raw;
+    dmg
+      ? damageTaken({
+          amount: raw,
+          type: dmgOpts.type,
+          save: dmgOpts.save,
+          halvings: dmg.halvers.filter((h) => dmgOpts.halvers.includes(h.key)).length,
+          evasion: dmg.evasion,
+          rd: extraRd ? { ...dmg.rd, geral: (dmg.rd.geral ?? 0) + extraRd } : dmg.rd,
+          immune: dmg.immune,
+        })
+      : raw;
   const rdFor = (t: string) => (!dmg || t === 'perdaVida' ? 0 : (dmg.rd.geral ?? 0) + (t !== 'geral' ? (dmg.rd[t] ?? 0) : 0));
   const applyDamage = async (raw: number) => {
     const r = sheet.resources.find((x) => x.id === dmg!.resource);
     if (!r || raw <= 0) return;
     const final = taken(raw);
-    const used = dmg!.halvers.filter((h) => dmgOpts.halvers.includes(h.key));
+    const used = [...dmg!.halvers, ...(dmg!.reducers ?? [])].filter((h) => dmgOpts.halvers.includes(h.key));
     const pmCost = used.reduce((a, h) => a + h.cost, 0);
     let { current, temp } = r;
     const fromTemp = Math.min(temp, final);
@@ -512,6 +532,14 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
                   onChange={(e) => setDmgOpts({ ...dmgOpts, halvers: e.target.checked ? [...dmgOpts.halvers, h.key] : dmgOpts.halvers.filter((x) => x !== h.key) })}
                 />
               ))}
+              {(dmg.reducers ?? []).map((h) => (
+                <Checkbox
+                  key={h.key}
+                  label={`${h.label}: RD ${h.rd} (${h.cost} ${pmRes?.id.toUpperCase() ?? 'PM'})`}
+                  checked={dmgOpts.halvers.includes(h.key)}
+                  onChange={(e) => setDmgOpts({ ...dmgOpts, halvers: e.target.checked ? [...dmgOpts.halvers, h.key] : dmgOpts.halvers.filter((x) => x !== h.key) })}
+                />
+              ))}
               {(Number(amounts[r.id]) || 0) > 0 && (
                 <span aria-label="Dano a sofrer">
                   Sofre <strong>{taken(Number(amounts[r.id]) || 0)}</strong>
@@ -522,6 +550,8 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
         </div>
       ))}
 
+      {targeting && sheet.attacks.length > 0 && <TargetPanel targeting={targeting} sheet={sheet} adapter={adapter} />}
+
       {sheet.attacks.length > 0 && (
         <table className={cx(uiStyles.table, s.attacks)}>
           <thead>
@@ -530,6 +560,7 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
               <th>Teste</th>
               <th>Dano</th>
               <th>Crítico</th>
+              {targeting?.data.open && <th>Alvo</th>}
             </tr>
           </thead>
           <tbody>
@@ -551,6 +582,13 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
                   {a.damageType && <span className={uiStyles.muted}> {a.damageType}</span>}
                 </td>
                 <td>{a.critical ?? '—'}</td>
+                {targeting?.data.open && (
+                  <td>
+                    <Button size="sm" icon="sword" aria-label={`Atacar o alvo com ${a.name}`} onClick={() => void attackWith(a)}>
+                      Atacar
+                    </Button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -559,7 +597,7 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
       {sheet.attacks.length === 0 && <p className={uiStyles.muted}>Equipe uma arma no inventário para ver os ataques.</p>}
 
       {sheet.strikes?.map((st) => (
-        <StrikeEditor key={st.abilityId} st={st} c={c} sheet={sheet} adapter={adapter} update={update} roll={roll} />
+        <StrikeEditor key={st.abilityId} st={st} c={c} sheet={sheet} adapter={adapter} update={update} roll={roll} targeting={targeting} />
       ))}
 
       <div>
@@ -756,28 +794,62 @@ export function InventoryBlock({ c, sheet, rules, update }: BlockProps) {
 
 // ---------- Habilidades ----------
 
-/** Habilidades usadas com PM (Durão, Cura pelas Mãos…): intensidade, custo, rolagem. */
-function UsesList({ c, sheet, adapter, update, roll }: Pick<BlockProps, 'c' | 'sheet' | 'adapter' | 'update' | 'roll'>) {
+/** Habilidades usadas com PM (Durão, Cura pelas Mãos…): intensidade, custo, rolagem e o efeito na ficha. */
+function UsesList({ c, sheet, adapter, update, roll, reroll, targeting }: Pick<BlockProps, 'c' | 'sheet' | 'adapter' | 'update' | 'roll' | 'reroll' | 'targeting'>) {
   const confirm = useConfirm();
+  const attackWith = useAttack({ c, sheet, adapter, update, roll, targeting });
   const [level, setLevel] = useState<Record<string, number>>({});
+  const [weapon, setWeapon] = useState<Record<string, string>>({});
   const pm = sheet.resources.find((r) => r.id === adapter.character?.spellResource);
   if (!sheet.uses?.length || !pm) return null;
   const unit = pm.id.toUpperCase();
-  const use = async (u: NonNullable<ComputedSheet['uses']>[number], n: number) => {
+  type Use = NonNullable<ComputedSheet['uses']>[number];
+  // Ataque extra: a linha escolhida, ou a que tem o nome sugerido (Mordida, Patas…), ou a primeira.
+  const attackOf = (u: Use) =>
+    sheet.attacks.find((a) => a.itemId === weapon[u.key]) ??
+    (u.attackHint ? sheet.attacks.find((a) => normalizeSearch(a.name).includes(normalizeSearch(u.attackHint!))) : undefined) ??
+    sheet.attacks[0];
+  const situationLabel = (key: string) => sheet.situations?.find((x) => x.key === key)?.label ?? key;
+  const use = async (u: Use, n: number) => {
     const opt = u.options[n - 1]!;
     const name = u.options.length > 1 ? `${u.label} (${n})` : u.label;
-    if (u.effect === 'spend') {
+    if (u.effect === 'recover') {
+      const after = Math.min(pm.max, pm.current + opt.cost);
+      await update({ resources: { ...c.resources, [pm.id]: { current: after, temp: pm.temp } } }, `${name}: +${after - pm.current} ${pm.label}`);
+    } else if (u.effect === 'temp') {
+      await update({ resources: { ...c.resources, [pm.id]: { current: pm.current, temp: pm.temp + opt.cost } } }, `${name}: +${opt.cost} ${pm.label} temporários`);
+    } else if (u.effect === 'target') {
+      // Opção do próximo ataque contra o alvo: o PM é gasto no ataque.
+      targeting?.set((x) => ({ ...x, open: true, useOpts: x.useOpts.includes(u.key) ? x.useOpts : [...x.useOpts, u.key] }));
+      return;
+    } else {
       const after = pm.current - opt.cost;
       if (after < 0) {
         const ok = await confirm({ title: `Usar ${name}`, message: <p>Faltam pontos: {pm.current} → {after}. Usar mesmo assim?</p>, confirmLabel: 'Usar', danger: true });
         if (!ok) return;
       }
-      if (opt.cost) await update({ resources: { ...c.resources, [pm.id]: { current: after, temp: pm.temp } } }, `${name}: −${opt.cost} ${pm.label}`);
-    } else if (u.effect === 'recover') {
-      const after = Math.min(pm.max, pm.current + opt.cost);
-      await update({ resources: { ...c.resources, [pm.id]: { current: after, temp: pm.temp } } }, `${name}: +${after - pm.current} ${pm.label}`);
-    } else await update({ resources: { ...c.resources, [pm.id]: { current: pm.current, temp: pm.temp + opt.cost } } }, `${name}: +${opt.cost} ${pm.label} temporários`);
+      const a = attackOf(u);
+      if ((u.effect === 'attack' || u.effect === 'test') && a) {
+        await attackWith(a, { label: `${name} (${a.name})`, cost: opt.cost, costLabel: name, ...(u.effect === 'test' ? { bonus: u.testBonus ?? 0, testOnly: true } : {}) });
+        return;
+      }
+      await spendTogether(
+        { c, sheet, adapter, update, roll },
+        { cost: opt.cost, costLabel: name, ...(u.effect === 'situation' && u.situation ? { situation: { key: u.situation, label: situationLabel(u.situation) } } : {}) },
+      );
+      if (u.effect === 'reroll' || u.effect === 'best') reroll?.(u.effect === 'best', name);
+    }
     if (opt.roll) roll(opt.roll, name);
+  };
+  const HINT: Partial<Record<Use['effect'], string>> = {
+    situation: 'liga',
+    attack: 'ataque extra',
+    test: 'teste de ataque',
+    reroll: 'rola de novo',
+    best: 'rola de novo, fica o melhor',
+    target: 'no próximo ataque contra o alvo',
+    halve: 'dano à metade',
+    reduce: 'RD contra um dano',
   };
   return (
     <>
@@ -786,13 +858,32 @@ function UsesList({ c, sheet, adapter, update, roll }: Pick<BlockProps, 'c' | 's
         {sheet.uses.map((u) => {
           const n = Math.min(u.options.length, level[u.key] ?? 1);
           const opt = u.options[n - 1]!;
-          const verb = u.effect === 'spend' ? `${opt.cost} ${unit}` : `+${opt.cost} ${unit}${u.effect === 'temp' ? ' temp.' : ''}`;
+          const verb = u.effect === 'recover' || u.effect === 'temp' ? `+${opt.cost} ${unit}${u.effect === 'temp' ? ' temp.' : ''}` : `${opt.cost} ${unit}`;
+          const hint =
+            u.effect === 'situation' && u.situation
+              ? `liga ${situationLabel(u.situation)}`
+              : u.effect === 'reduce'
+                ? `RD ${u.rd ?? 0} contra um dano`
+                : u.effect === 'test'
+                  ? `teste de ataque ${signed(u.testBonus ?? 0)}`
+                  : HINT[u.effect];
+          const marked = u.effect === 'target' && targeting?.data.useOpts.includes(u.key);
           return (
             <li key={u.key} className={s.spell} title={u.source}>
               <span>
                 {u.label}
                 {opt.roll && <span className={uiStyles.muted}> — {opt.roll}</span>}
+                {hint && <span className={uiStyles.muted}> — {hint}</span>}
               </span>
+              {(u.effect === 'attack' || u.effect === 'test') && sheet.attacks.length > 1 && (
+                <Select aria-label={`Ataque de ${u.label}`} value={attackOf(u)?.itemId ?? ''} onChange={(e) => setWeapon({ ...weapon, [u.key]: e.target.value })}>
+                  {sheet.attacks.map((a) => (
+                    <option key={a.itemId} value={a.itemId}>
+                      {a.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
               {u.options.length > 1 && (
                 <span className={s.situation}>
                   <button type="button" className={s.situationStep} aria-label={`Diminuir ${u.label}`} disabled={n <= 1} onClick={() => setLevel({ ...level, [u.key]: n - 1 })}>
@@ -804,8 +895,8 @@ function UsesList({ c, sheet, adapter, update, roll }: Pick<BlockProps, 'c' | 's
                   </button>
                 </span>
               )}
-              <Button size="sm" icon="spark" aria-label={`Usar ${u.label} (${verb})`} onClick={() => void use(u, n)}>
-                {verb}
+              <Button size="sm" icon="spark" aria-label={`Usar ${u.label} (${verb})`} aria-pressed={u.effect === 'target' ? !!marked : undefined} onClick={() => void use(u, n)}>
+                {marked ? 'Marcado' : verb}
               </Button>
             </li>
           );
@@ -815,12 +906,12 @@ function UsesList({ c, sheet, adapter, update, roll }: Pick<BlockProps, 'c' | 's
   );
 }
 
-export function AbilitiesBlock({ c, sheet, rules, update, adapter, roll }: BlockProps) {
+export function AbilitiesBlock({ c, sheet, rules, update, adapter, roll, reroll, targeting }: BlockProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [name, setName] = useState('');
   return (
     <>
-      <UsesList c={c} sheet={sheet} adapter={adapter} update={update} roll={roll} />
+      <UsesList c={c} sheet={sheet} adapter={adapter} update={update} roll={roll} reroll={reroll} targeting={targeting} />
       {sheet.classFeatures.length > 0 && (
         <>
           <h4 className={s.blockSub}>Habilidades de classe</h4>
@@ -888,36 +979,53 @@ export function AbilitiesBlock({ c, sheet, rules, update, adapter, roll }: Block
 // ---------- Magias ----------
 
 /** Golpe montado (Golpe Pessoal): arma base, efeitos com custo e o ataque resultante. */
-function StrikeEditor({ st, c, sheet, adapter, update, roll }: Pick<BlockProps, 'c' | 'sheet' | 'adapter' | 'update' | 'roll'> & { st: NonNullable<ComputedSheet['strikes']>[number] }) {
+function StrikeEditor({ st, c, sheet, adapter, update, roll, targeting }: Pick<BlockProps, 'c' | 'sheet' | 'adapter' | 'update' | 'roll' | 'targeting'> & { st: NonNullable<ComputedSheet['strikes']>[number] }) {
   const confirm = useConfirm();
+  const attackWith = useAttack({ c, sheet, adapter, update, roll, targeting });
   const conf = c.strikes?.[st.abilityId] ?? { effects: {} };
   const save = (patch: Partial<typeof conf>, summary: string) => update({ strikes: { ...(c.strikes ?? {}), [st.abilityId]: { ...conf, ...patch } } }, summary);
   const setEffect = (key: string, label: string, value: number) => save({ effects: { ...conf.effects, [key]: value } }, `${st.name}: ${label} ${value ? `(${value})` : 'removido'}`);
   const pm = sheet.resources.find((r) => r.id === adapter.character?.spellResource);
   const pv = sheet.damage ? sheet.resources.find((r) => r.id === sheet.damage!.resource) : undefined;
-  const use = async () => {
-    if (!pm) return;
+  // Conjurador: magias conhecidas até o círculo do efeito.
+  const castable = st.spellCircle ? sheet.spells.filter((sp) => sp.circle !== undefined && sp.circle <= st.spellCircle! && sp.cost !== null) : [];
+  const confirmUse = async () => {
+    if (!pm) return false;
     const after = pm.current - st.cost;
     // Perto da Morte: só com um quarto dos PV ou menos. Sacrifício: perde PV ao usar.
     const limit = pv && st.maxLifeFraction ? Math.floor(pv.max * st.maxLifeFraction) : undefined;
     const tooHealthy = limit !== undefined && pv!.current > limit;
-    const ok = await confirm({
+    return confirm({
       title: `Usar ${st.name}`,
       message: (
         <p>
           Gastar <strong>{st.cost}</strong> {pm.label} ({pm.current} → {after}).
           {st.lifeCost && pv ? ` Perde ${st.lifeCost} ${pv.label} (${pv.current} → ${pv.current - st.lifeCost}).` : ''}
           {tooHealthy ? ` Só pode ser usado com ${limit} ${pv!.label} ou menos.` : ''}
+          {st.thrownMismatch ? ' A arma base não é de arremesso.' : ''}
         </p>
       ),
       confirmLabel: 'Usar',
-      danger: after < 0 || tooHealthy,
+      danger: after < 0 || tooHealthy || !!st.thrownMismatch,
     });
-    if (!ok) return;
-    const res = { ...c.resources, [pm.id]: { current: after, temp: pm.temp } };
-    if (st.lifeCost && pv) res[pv.id] = { current: pv.current - st.lifeCost, temp: pv.temp };
-    await update({ resources: res }, `${st.name}: −${st.cost} ${pm.label}${st.lifeCost && pv ? `, −${st.lifeCost} ${pv.label}` : ''}`);
   };
+  const use = async () => {
+    if (!(await confirmUse())) return;
+    await spendTogether({ c, sheet, adapter, update, roll }, { cost: st.cost, lifeCost: st.lifeCost, costLabel: st.name });
+  };
+  const useOnTarget = async () => {
+    if (!st.attack || !(await confirmUse())) return;
+    await attackWith(st.attack, { label: st.attack.name, advantage: st.advantage, target: st.target, cost: st.cost, lifeCost: st.lifeCost, costLabel: st.name });
+  };
+  const info = [
+    st.range ? `Alcance: ${st.range}${RANGE_METERS[st.range] ? ` (${RANGE_METERS[st.range]})` : ''}` : '',
+    st.fullAction ? 'ação completa' : '',
+    st.target?.area ? 'atinge todas as criaturas em alcance curto (um teste contra cada Defesa)' : '',
+    st.target?.ignoreLight ? 'ignora camuflagem e cobertura leves' : '',
+    st.target?.ignoreRd ? `ignora ${st.target.ignoreRd} de RD` : '',
+    st.target?.push ? 'empurra 1,5m a cada 10 de dano' : '',
+    st.spellCost !== undefined ? `inclui ${st.spellCost} PM da magia` : '',
+  ].filter(Boolean);
   return (
     <section className={s.strike} aria-label={st.name}>
       <div className={uiStyles.row}>
@@ -929,6 +1037,16 @@ function StrikeEditor({ st, c, sheet, adapter, update, roll }: Pick<BlockProps, 
             </option>
           ))}
         </Select>
+        {st.spellCircle !== undefined && (
+          <Select aria-label={`Magia de ${st.name}`} value={st.spellId ?? ''} onChange={(e) => save({ spellId: e.target.value || undefined }, `${st.name}: magia ${e.target.selectedOptions[0]?.text ?? ''}`)}>
+            <option value="">Magia (até {st.spellCircle}º círculo)</option>
+            {castable.map((sp) => (
+              <option key={sp.id} value={sp.id}>
+                {sp.name} ({sp.cost} PM)
+              </option>
+            ))}
+          </Select>
+        )}
       </div>
       <div className={s.situations} role="group" aria-label={`Efeitos de ${st.name}`}>
         {st.effects.map((ef) => (
@@ -951,6 +1069,12 @@ function StrikeEditor({ st, c, sheet, adapter, update, roll }: Pick<BlockProps, 
           </span>
         ))}
       </div>
+      {info.length > 0 && (
+        <p className={uiStyles.muted} aria-label={`Detalhes de ${st.name}`}>
+          {info.join('; ')}
+        </p>
+      )}
+      {st.thrownMismatch && <p className={uiStyles.muted}>Ricocheteante só funciona com armas de arremesso.</p>}
       {st.attack && (
         <div className={uiStyles.row}>
           <Button size="sm" icon="dice" onClick={() => roll(`${st.advantage && (adapter.character?.testDice ?? '1d20') === '1d20' ? '2d20kh1' : (adapter.character?.testDice ?? '1d20')} + ${st.attack!.attack}`, `Ataque: ${st.attack!.name}`)}>
@@ -963,6 +1087,11 @@ function StrikeEditor({ st, c, sheet, adapter, update, roll }: Pick<BlockProps, 
           {pm && (
             <Button size="sm" variant="primary" icon="spark" onClick={use}>
               Usar ({st.cost} {pm.id.toUpperCase()})
+            </Button>
+          )}
+          {pm && targeting?.data.open && (
+            <Button size="sm" variant="primary" icon="sword" aria-label={`${st.name} no alvo (${st.cost} ${pm.id.toUpperCase()})`} onClick={useOnTarget}>
+              No alvo
             </Button>
           )}
         </div>

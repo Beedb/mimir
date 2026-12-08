@@ -96,6 +96,21 @@ test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano 
   await page.getByLabel('Teste de resistência').selectOption('reflexosFalhou');
   await expect(page.getByLabel('Dano a sofrer')).toHaveText('Sofre 3');
 
+  // Contra o alvo: Defesa e RD do alvo; o ataque mostra acerto/erro e o dano depois da RD.
+  await page.getByRole('button', { name: 'Contra o alvo' }).click();
+  await page.getByLabel('Defesa de Alvo 1').fill('12');
+  await page.getByLabel('RD de Alvo 1').fill('1');
+  await page.getByRole('button', { name: 'Rolagens', exact: true }).click(); // fecha o painel (no celular ele cobre a tabela)
+  await page.getByRole('button', { name: 'Atacar o alvo com Soco Teste' }).click();
+  await expect(page.getByRole('status', { name: 'Resultado contra o alvo' })).toContainText('Alvo 1 (Defesa 12');
+
+  // Uso que liga um bônus: gasta o PM e liga a situação.
+  await page.getByRole('button', { name: 'Poder do pacote' }).click();
+  await page.getByRole('dialog').getByRole('option', { name: /Tática Teste/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Adicionar' }).click();
+  await page.getByRole('button', { name: 'Usar Disparo Teste (1 PM)' }).click();
+  await expect(page.getByRole('group', { name: 'Situações' }).getByRole('button', { name: 'Ímpeto Teste', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
   // Lista de personagens.
   await page.goto('./#/personagens');
   await expect(page.getByText('Herói de Teste')).toBeVisible();

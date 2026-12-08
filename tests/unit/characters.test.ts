@@ -548,7 +548,7 @@ describe('desarmado, armas naturais, formas, Golpe Pessoal e CDs (dados fictíci
     expect(damageTaken({ ...base, immune: ['fogo'] })).toBe(0);
 
     const sheet = support.computeSheet(build({ choices: { estilo: ['escudo'] } }), rules);
-    expect(sheet.damage).toEqual({ resource: 'pv', evasion: 2, rd: { geral: 2, fogo: 5 }, immune: ['frio'], halvers: [{ key: 'resiste', label: 'Resiste (CD 13)', cost: 2 }] });
+    expect(sheet.damage).toEqual({ resource: 'pv', evasion: 2, rd: { geral: 2, fogo: 5 }, immune: ['frio'], halvers: [{ key: 'resiste', label: 'Resiste (CD 13)', cost: 2 }], reducers: [] });
     expect(support.computeSheet(build(), rules).damage).toMatchObject({ evasion: 0, rd: {}, immune: [], halvers: [] });
   });
 
@@ -574,5 +574,50 @@ describe('desarmado, armas naturais, formas, Golpe Pessoal e CDs (dados fictíci
     expect(sheet.dcs!.poison).toBe(13);
     expect(sheet.spells[0]!.dc).toBe(12);
     expect(support.computeSheet(build(), rules).dcs!.poison).toBeUndefined();
+  });
+  it('Golpe Pessoal: alcance, ação completa, efeitos contra o alvo, arremesso e magia do Conjurador', () => {
+    const faisca = findContent(rules, 'teste-fichas:faisca-teste')!;
+    const base = build({ abilities: [ref('golpe-pessoal-teste')], inventory: inv('lanca-teste'), spells: [{ id: 's', uid: faisca.uid, name: faisca.title }] });
+    const none = support.computeSheet(base, rules).strikes![0]!;
+    expect(none).toMatchObject({ range: 'Corpo a corpo', cost: 1 });
+    expect(none.target).toBeUndefined();
+    const effects = { longe: 1, guiado: 1, fura: 1, empurra: 1, todos: 1, lento: 1, volta: 1, magico: 1 };
+    const st = support.computeSheet({ ...base, strikes: { 'golpe-pessoal-teste': { itemId: 'i0', effects, spellId: 's' } } }, rules).strikes![0]!;
+    expect(st).toMatchObject({ range: 'Curto', fullAction: true, target: { ignoreLight: true, ignoreRd: 10, push: true, area: true }, thrownOnly: true, thrownMismatch: true, spellCircle: 2, spellId: 's', spellCost: 4 });
+    expect(st.cost).toBe(1 + 1 + 1 + 1 + 3 - 2 + 1 + 1 + 4); // efeitos + custo da Faísca (4 PM)
+    // Magia acima do círculo ou ausente não entra no custo.
+    const sem = support.computeSheet({ ...base, strikes: { 'golpe-pessoal-teste': { itemId: 'i0', effects: { magico: 1 }, spellId: 'x' } } }, rules).strikes![0]!;
+    expect(sem.spellCost).toBeUndefined();
+    expect(sem.cost).toBe(1);
+  });
+
+  it('ataques informam os dados do crítico e se são corpo a corpo', () => {
+    const sheet = support.computeSheet(build({ inventory: inv('lanca-teste', 'adaga-teste') }), rules);
+    expect(row(sheet, 'Lança Teste')).toMatchObject({ critDice: '1d8', melee: true, threat: 20, multiplier: 3 });
+    expect(row(sheet, 'Adaga Teste (arremesso)')).toMatchObject({ critDice: '1d4', melee: false });
+  });
+
+  it('efeitos dos usos: ataque extra, teste, rolar de novo, opções contra o alvo, RD do escudo e situação', () => {
+    const shield = findContent(rules, 'teste-fichas:broquel-teste')!;
+    const sheet = support.computeSheet(
+      build({
+        abilities: [ref('tatica-teste')],
+        inventory: [{ id: 'e', uid: shield.uid, name: shield.title, kind: 'armadura', qty: 1, slots: 1, equipped: true, fields: { ...shield.data.mechanics!.fields! } }],
+      }),
+      rules,
+    );
+    const u = (k: string) => sheet.uses!.find((x) => x.key === k)!;
+    expect(u('extra')).toMatchObject({ effect: 'attack', attackHint: 'Soco', options: [{ cost: 2 }] });
+    expect(u('apara')).toMatchObject({ effect: 'test', testBonus: 1 });
+    expect(u('sorte').effect).toBe('reroll');
+    expect(u('focoUso').effect).toBe('best');
+    expect(u('rompe')).toMatchObject({ effect: 'target', target: { ignoreRd: 10 } });
+    expect(u('raspa').target).toEqual({ halfOnMiss: true });
+    expect(u('gira').target).toEqual({ perHit: 2 });
+    expect(u('cabeca').target).toEqual({ flatFooted: true });
+    expect(u('disparo')).toMatchObject({ effect: 'situation', situation: 'impetoTeste' });
+    expect(sheet.damage!.reducers).toEqual([{ key: 'escudada', label: 'Escudada Teste', cost: 1, rd: 2 }]);
+    // Sem escudo, o uso não aparece.
+    expect(support.computeSheet(build({ abilities: [ref('tatica-teste')] }), rules).uses!.some((x) => x.key === 'escudada')).toBe(false);
   });
 });

@@ -130,6 +130,10 @@ export interface SheetAttack {
   multiplier?: number;
   range?: string;
   damageType?: string;
+  /** Dados que o crítico multiplica (os da arma, com passos; sem bônus nem dados extras). */
+  critDice?: string;
+  /** Ataque corpo a corpo (flanquear e alvo caído dependem disso). */
+  melee?: boolean;
 }
 
 export interface SheetSpell {
@@ -161,6 +165,8 @@ export interface SheetDamage {
   rd: Record<string, number>;
   immune: string[];
   halvers: { key: string; label: string; cost: number }[];
+  /** Usos que dão RD contra um dano (Bloqueio com Escudo). */
+  reducers?: { key: string; label: string; cost: number; rd: number }[];
 }
 
 /** Uso de habilidade com custo (Durão, Cura pelas Mãos…): uma opção por intensidade. */
@@ -170,8 +176,17 @@ export interface SheetUse {
   source: string;
   /** spend: gasta PM; recover: recupera PM; temp: recebe PM temporários. */
   /** halve: gasta PM e reduz o dano sofrido à metade (aparece também no dano sofrido). */
-  effect: 'spend' | 'recover' | 'temp' | 'halve';
+  /** situation: gasta PM e liga a situação `situation`. attack: gasta PM e faz um ataque (extra) com a linha escolhida. */
+  /** test: gasta PM e rola um teste de ataque com bônus `testBonus` (Aparar). reroll/best: rola de novo a última rolagem */
+  /** (best: fica com o melhor). target: opção do ataque contra o alvo (`target`). reduce: RD `rd` contra um dano. */
+  effect: 'spend' | 'recover' | 'temp' | 'halve' | 'situation' | 'attack' | 'test' | 'reroll' | 'best' | 'target' | 'reduce';
   options: { cost: number; roll?: string }[];
+  situation?: string;
+  /** Nome (ou parte) do ataque sugerido para o ataque extra (ex.: "Mordida"). */
+  attackHint?: string;
+  testBonus?: number;
+  target?: { ignoreRd?: number; halfOnMiss?: boolean; perHit?: number; area?: boolean; flatFooted?: boolean };
+  rd?: number;
 }
 
 export interface SheetIssue extends ValidationIssue {
@@ -264,6 +279,19 @@ export interface SheetStrike {
   /** Só pode ser usado com PV ≤ esta fração do máximo (Perto da Morte). */
   maxLifeFraction?: number;
   attack?: SheetAttack;
+  /** Alcance do golpe (Distante aumenta um passo). */
+  range?: string;
+  /** Exige uma ação completa (Lento). */
+  fullAction?: boolean;
+  /** Efeitos contra o alvo: Teleguiado, Penetrante, Impactante, Amplo (todas as criaturas em alcance curto). */
+  target?: { ignoreLight?: boolean; ignoreRd?: number; push?: boolean; area?: boolean };
+  /** Conjurador: círculo máximo da magia e a magia escolhida (custo somado ao golpe). */
+  spellCircle?: number;
+  spellId?: string;
+  spellCost?: number;
+  /** Só com armas de arremesso (Ricocheteante); avisa se a arma base não é. */
+  thrownOnly?: boolean;
+  thrownMismatch?: boolean;
 }
 
 export interface SheetSituation {

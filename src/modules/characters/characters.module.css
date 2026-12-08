@@ -97,6 +97,7 @@
 .bar span { display: block; height: 100%; background: var(--accent); transition: width var(--duration) var(--ease); }
 .resourceActions { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 .attacks td, .skills td { vertical-align: middle; }
+@media (max-width: 640px) { .attacks { display: block; overflow-x: auto; max-width: 100%; } }
 .skills { font-size: var(--text-sm); }
 .dim { opacity: 0.55; }
 .invHead { display: flex; justify-content: space-between; align-items: end; gap: var(--space-2); flex-wrap: wrap; }

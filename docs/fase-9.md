@@ -43,7 +43,8 @@ custo de aprimoramentos de magias.
   feiticeiro, Caminho do Cavaleiro, Bênção da Justiça, Especialista), marcas de magia, deslocamentos especiais,
   tamanho e teste de manobra; na v1.14.0, usos com PM (botões com intensidade e rolagem), dano das magias e
   custo à metade depois dos aprimoramentos; na v1.15.0, dano sofrido (Evasão, Durão, RD por tipo, imunidade),
-  CD calculada nos textos e Preciso/Sacrifício/Perto da Morte no Golpe Pessoal. Detalhes em `pendencias.md`.
+  CD calculada nos textos e Preciso/Sacrifício/Perto da Morte no Golpe Pessoal; na v1.16.0, ataque contra o alvo
+  (Tabela 5-3, crítico, RD, efeitos do Golpe Pessoal) e o efeito dos usos dos poderes na ficha. Detalhes em `pendencias.md`.
 
 ### C. Material para os jogadores
 Exportar uma "visão do jogador" autossuficiente (mapa público, fichas, handouts, resumo de sessões) como

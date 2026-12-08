@@ -91,8 +91,20 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   cobra o PM junto), RD geral + do tipo, imunidade e perda de vida (ignora RD). "CD For", "CD Car"… nos textos
   dos efeitos do Golpe Pessoal e dos usos aparecem calculadas. Golpe Pessoal: Preciso rola 2d20 e fica com o
   maior, Sacrifício cobra os PV ao usar, Perto da Morte avisa acima de 1/4 dos PV (marcas no 6º campo de
-  `efeitosGolpe`). O resto dos efeitos (Amplo, Distante, Impactante, Penetrante contra a RD do alvo…) e dos usos
-  depende do alvo ou da cena: fica com a descrição na ficha.
+  `efeitosGolpe`). Pacote v1.16.0: painel "Contra o alvo" (`src/systems/tormenta20/targeting.ts`): Defesa e RD
+  de cada alvo, Tabela 5-3 (atacante caído/cego/elevado/flanqueando/invisível/ofuscado; alvo caído/cego/desprevenido,
+  cobertura leve +5, camuflagem 20%/50% no d10), 20 natural acerta e 1 natural erra, crítico multiplica só os dados
+  da arma (`critDice`), dano depois da RD. Golpe Pessoal: Distante (alcance um passo), Teleguiado, Penetrante,
+  Impactante (1,5m a cada 10 de dano), Amplo (um teste contra cada alvo), Lento (ação completa), Ricocheteante (avisa
+  sem arma de arremesso), Conjurador (escolhe a magia de até 2º círculo e soma o custo). Usos dos poderes (`USOS_PODER`
+  no script): ligam a situação do bônus (Ímpeto, Espada Solar, Percepção Temporal, En Garde…), fazem o ataque extra
+  com a linha escolhida, rolam de novo a última rolagem (Sortudo; Foco em Perícia fica com o melhor), viram opções do
+  próximo ataque contra o alvo (Romper Resistências, Golpe de Raspão, Tornado de Dor, Trocação Tumultuosa, Cabeçada,
+  Golpe Demolidor), RD do escudo contra um dano (Bloqueio com Escudo), metade do dano (Rolamento Defensivo,
+  Zumbificar) e rolagens do texto. Ficam só com a descrição os usos sem número na ficha do personagem: ações
+  adicionais, condições impostas a inimigos, auras, invocações, aliados (Comandar, Inspirar…) e o que depende do
+  mestre (Busca Interior, Autoridade Feudal); Força Indomável soma o nível só em Atletismo (testes de atributo não
+  têm alvo de modificador); Poder Oculto rola 1d6 e o jogador liga o atributo sorteado.
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas

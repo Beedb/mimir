@@ -10,7 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename, extname } from 'node:path';
-import { ARMAS, ATAQUES, AUMENTO_ATRIBUTO, CAMPOS, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES, TAMANHOS, USOS } from './lib/t20-efeitos.mjs';
+import { ARMAS, ATAQUES, AUMENTO_ATRIBUTO, CAMPOS, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES, TAMANHOS, USOS, USOS_PODER } from './lib/t20-efeitos.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -1141,6 +1141,15 @@ for (const [id, ataques] of Object.entries(ATAQUES)) {
       /rola dois dados e usa o melhor/i.test(m[3]) ? 'vantagem' : '',
       /perde (\d+) PV/i.test(m[3]) ? `perdaPV:${/perde (\d+) PV/i.exec(m[3])[1]}` : '',
       /um quarto de seus PV/i.test(m[3]) ? 'limitePV:0.25' : '',
+      // Teleguiado, Penetrante, Impactante, Amplo, Distante, Lento, Ricocheteante e Conjurador (pelo texto de cada efeito).
+      /ignora penalidades por camuflagem ou cobertura leves/i.test(m[3]) ? 'teleguiado' : '',
+      /ignora (\d+) pontos de RD/i.test(m[3]) ? `ignoraRD:${/ignora (\d+) pontos de RD/i.exec(m[3])[1]}` : '',
+      /empurra o alvo 1,5m para cada 10 pontos de dano/i.test(m[3]) ? 'empurra' : '',
+      /atinge todas as criaturas/i.test(m[3]) ? 'area' : '',
+      /aumenta o alcance em um passo/i.test(m[3]) ? 'alcance:1' : '',
+      /exige uma ação completa/i.test(m[3]) ? 'acaoCompleta' : '',
+      /só pode ser usado com armas de arremesso/i.test(m[3]) ? 'arremesso' : '',
+      /magia de 1º ou 2º círculos/i.test(m[3]) ? 'magia:2' : '',
     ].filter(Boolean).join(',');
     efeitos.push(`${slug(nome).replace(/-(.)/g, (_, c) => c.toUpperCase())}|${rot}|${n}|${max}|${m[3].trim().replace(/\|/g, '/').slice(0, 300)}|${flags}`);
   }
@@ -1204,9 +1213,11 @@ let usosPoderes = 0;
 for (const e of entries.filter((x) => x.type === 'poder')) {
   const m = /pode gastar (?:[^.;]{0,60}? e )?(\d+) PM/i.exec(textOf(e));
   if (!m) continue;
-  usos.set(e.id, [...(usos.get(e.id) ?? []), `uso_${e.id.replace(/-/g, '_')}|${e.title}|${m[1]}|0`]);
+  const o = USOS_PODER[e.id] ?? {};
+  usos.set(e.id, [...(usos.get(e.id) ?? []), `uso_${e.id.replace(/-/g, '_')}|${e.title}|${o.custo ?? m[1]}|0|${o.max ?? ''}|${o.rolagem ?? ''}|${o.cond ?? ''}|${o.efeito ?? ''}`.replace(/\|+$/, '')]);
   usosPoderes++;
 }
+for (const id of Object.keys(USOS_PODER)) if (!usos.has(id)) report.avisos.push(`USOS_PODER: ${id} sem uso gerado`);
 report.usosPoderes = usosPoderes;
 for (const [id, u] of usos) {
   const e = entries.find((x) => x.id === id);
@@ -1272,7 +1283,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.15.0',
+  version: '1.16.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques, CD e custo de magias) e as tabelas do livro.',

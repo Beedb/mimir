@@ -17,6 +17,7 @@ import { downloadJson } from '@/shared/utilities/download';
 import { cx } from '@/shared/utilities/cx';
 import { characterFileName } from './CharactersPage';
 import { BLOCK_COMPONENTS, type BlockProps } from './components/SheetBlocks';
+import { initialTargeting, type TargetingData } from './components/TargetPanel';
 import { AdjustmentsDialog, HistoryDialog, LevelUpDialog } from './components/SheetDialogs';
 import { signed, useComputedSheet, useSystemRules } from './useCharacterData';
 import s from './characters.module.css';
@@ -48,19 +49,36 @@ export function SheetPage() {
     [c],
   );
 
+  const [targeting, setTargeting] = useState<TargetingData>(initialTargeting);
   const roll = useCallback(
-    (f: string, label: string) => {
-      if (!c || !sheet) return;
+    (f: string, label: string): RollResult | undefined => {
+      if (!c || !sheet) return undefined;
       try {
         const r = rollFormula(f, { ctx: sheet.context, label });
         setRolls((h) => [r, ...h].slice(0, 50));
         setRollsOpen(true);
         void logRoll(c, r);
+        return r;
       } catch (e) {
         notify.error('Fórmula inválida', (e as Error).message);
+        return undefined;
       }
     },
     [c, sheet],
+  );
+  // Rolar de novo a última rolagem (Sortudo, Mestre em Arma…); "best" fica com o melhor dos dois (Foco em Perícia).
+  const reroll = useCallback(
+    (best: boolean, label: string) => {
+      const last = rolls[0];
+      if (!last) {
+        notify.error('Nenhuma rolagem para repetir.', 'Role o teste antes de usar a habilidade.');
+        return;
+      }
+      const base = last.label?.replace(/ \(de novo.*\)$/, '') ?? last.formula;
+      const r = roll(last.formula, `${base} (de novo: ${label})`);
+      if (best && r && r.total < last.total) notify.success(`${label}: fica o resultado anterior (${last.total}).`);
+    },
+    [rolls, roll],
   );
 
   if (c === undefined) return null;
@@ -81,7 +99,7 @@ export function SheetPage() {
   }
   if (!rules || !sheet) return null;
 
-  const props: Omit<BlockProps, never> = { c, sheet, rules, adapter, update, roll };
+  const props: Omit<BlockProps, never> = { c, sheet, rules, adapter, update, roll, reroll, targeting: { data: targeting, set: setTargeting } };
   const layout = c.layout;
   const blockDefs = new Map(adapter.sheetBlocks.map((b) => [b.id, b]));
   const setLayout = (blocks: SheetLayoutBlock[], summary: string) => update({ layout: { template: 'personalizado', blocks } }, summary);

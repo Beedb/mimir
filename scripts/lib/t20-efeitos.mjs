@@ -274,11 +274,11 @@ export const USOS = {
     'pmDraconico|Linhagem Dracônica: inimigo a 0 PV (círculo da magia)|n|1|5||escolha.linhagem_draconica > 0 and possui.poder_arcanista_heranca_superior > 0|temp',
   ],
   bardo: ['ecletico|Eclético (treinado em uma perícia por um teste)|1|2'],
-  bucaneiro: ['panache|Panache (crítico ou inimigo a 0 PV)|1|5|1|||recupera', 'sorteNimb|Sorte de Nimb (rolar de novo; 11+ = 20 natural)|5|20'],
+  bucaneiro: ['panache|Panache (crítico ou inimigo a 0 PV)|1|5|1|||recupera', 'sorteNimb|Sorte de Nimb (rolar de novo; 11+ = 20 natural)|5|20||||rerola'],
   cavaleiro: ['resoluto|Resoluto (refazer resistência contra condição, +5)|1|11', 'bravuraFinal|Bravura Final (continuar de pé a 0 PV)|3|20'],
   clerigo: ['maoDivindade|Mão da Divindade (três magias divinas)|15|20'],
-  guerreiro: ['durao|Durão (dano à metade)|3|3||||metade', 'ataqueExtra|Ataque Extra|2|6'],
-  lutador: ['golpeRelampago|Golpe Relâmpago (ataque desarmado adicional)|1|1'],
+  guerreiro: ['durao|Durão (dano à metade)|3|3||||metade', 'ataqueExtra|Ataque Extra|2|6||||ataque'],
+  lutador: ['golpeRelampago|Golpe Relâmpago (ataque desarmado adicional)|1|1||||ataque:desarmado'],
   nobre: [
     // Palavras Afiadas: 2d6 de dano psíquico não letal; a cada quatro níveis, +1 PM para +2d6 (tabela da classe).
     'palavrasAfiadas|Palavras Afiadas (dano psíquico não letal)|n|2|floor((niveis.nobre - 2) / 4) + 1|{2 * n}d6',
@@ -308,6 +308,9 @@ const melee = (k) => `situacao.${k} > 0 and not(arma.distancia)`;
 const empunhada = (k) => `${melee(k)} and not(arma.desarmado) and not(arma.natural)`;
 const desarmado = (k) => `situacao.${k} > 0 and arma.desarmado`;
 const RES = ['fortitude', 'reflexos', 'vontade'];
+// Perícias baseadas em Carisma.
+const CAR = ['adestramento', 'atuacao', 'diplomacia', 'enganacao', 'intimidacao', 'jogatina'];
+const IMPETO = 'impeto|Ímpeto (+6m por uma rodada)';
 const sit = (situacoes, modifiers) => ({ situacoes, modifiers });
 const marcaDados = (cond) => [
   add('dano.d4', 'if(situacao.marca == 1, 1, 0)', cond),
@@ -474,6 +477,142 @@ export const SITUACOES = {
   'poder-clerigo-missa-escudo-divino': sit(['missaEscudo|Missa: Escudo Divino'], [add('defesa', 1, on('missaEscudo')), ...pericias(RES, 1, on('missaEscudo'))]),
   // Até o fim da cena: +3m de deslocamento e +5 em Acrobacia e Atletismo.
   'poder-ladino-fuga-formidavel': sit(['fuga|Fuga Formidável'], [add('deslocamento', 3, on('fuga')), ...pericias(['acrobacia', 'atletismo'], 5, on('fuga'))]),
+
+  // ---- Bônus ligados pelos usos com PM (o uso gasta o PM e liga a situação; desligue quando o efeito acabar)
+  // Ímpeto: "aumentar seu deslocamento em +6m por uma rodada".
+  'poder-barbaro-impeto': sit([IMPETO], [add('deslocamento', 6, on('impeto'))]),
+  'poder-cacador-impeto': sit([IMPETO], [add('deslocamento', 6, on('impeto'))]),
+  'poder-guerreiro-impeto': sit([IMPETO], [add('deslocamento', 6, on('impeto'))]),
+  // Conjurar Arma: "fornece +1 em testes de ataque e rolagens de dano".
+  'poder-conjurar-arma': sit(['armaConjurada|Arma conjurada'], [add('ataque', 1, on('armaConjurada')), add('dano', 1, on('armaConjurada'))]),
+  // Espada Solar: arma corpo a corpo de corte causa +1d6 de dano por fogo até o fim da cena.
+  'poder-espada-solar': sit(['espadaSolar|Espada Solar'], [add('dano.d6', 1, melee('espadaSolar'))]),
+  // Percepção Temporal: soma Sabedoria (limitada pelo nível) a ataques, Defesa e Reflexos até o fim da cena.
+  'poder-percepcao-temporal': sit(['percepcaoTemporal|Percepção Temporal'], [
+    add('ataque', 'min(atributos.sab, nivel)', on('percepcaoTemporal')),
+    add('defesa', 'min(atributos.sab, nivel)', on('percepcaoTemporal')),
+    ...pericias(['reflexos'], 'min(atributos.sab, nivel)', on('percepcaoTemporal')),
+  ]),
+  // Poder Oculto: role 1d6 para +2 em Força (1–2), Destreza (3–4) ou Constituição (5–6); no mesmo atributo não acumulam.
+  'poder-poder-oculto': sit(['poderOcultoFor|Poder Oculto: Força', 'poderOcultoDes|Poder Oculto: Destreza', 'poderOcultoCon|Poder Oculto: Constituição'], [
+    add('atributos.for', 2, on('poderOcultoFor')),
+    add('atributos.des', 2, on('poderOcultoDes')),
+    add('atributos.con', 2, on('poderOcultoCon')),
+  ]),
+  // Presas Primordiais: a mordida existe só depois do uso (até o fim da cena).
+  'poder-presas-primordiais': sit(['presasPrimordiais|Presas Primordiais'], []),
+  // Golpe Poderoso: ao acertar corpo a corpo ou com arma de arremesso, um dado extra de dano do mesmo tipo.
+  'poder-barbaro-golpe-poderoso': sit(['golpePoderoso|Golpe Poderoso (acertou)'], [add('dano.dados', 1, 'situacao.golpePoderoso > 0 and (not(arma.distancia) or arma.arremesso)')]),
+  // Aspecto do Verão: a arma em chamas causa +1d6 de dano de fogo até o fim da cena.
+  'poder-druida-aspecto-do-verao': sit(['armaChamas|Aspecto do Verão (arma em chamas)'], [add('dano.d6', 1, on('armaChamas'))]),
+  // Investida Destruidora: "causa +2d8 pontos de dano".
+  'poder-cavaleiro-investida-destruidora': sit(['investidaDestruidora|Investida Destruidora'], [add('dano.d8', 2, on('investidaDestruidora'))]),
+  // Voadora: +1d6 no dano para cada 3m percorridos até o oponente, limitado pelo nível (intensidade = trechos de 3m).
+  'poder-lutador-voadora': sit(['voadora|Voadora (trechos de 3m)|nivel'], [add('dano.d6', 'situacao.voadora', desarmado('voadora'))]),
+  // Sequência Destruidora: o último ataque recebe +4 no dano por ataque feito (intensidade = ataques acertados).
+  'poder-lutador-sequencia-destruidora': sit(['sequencia|Sequência Destruidora (ataques acertados)|10'], [add('dano', '4 * situacao.sequencia', on('sequencia'))]),
+  // Pão e Circo: +2 em perícias de Carisma até o fim da cena (+5 em arena; intensidade 2).
+  'poder-origem-pao-e-circo': sit(['paoCirco|Pão e Circo (2 = arena)|2'], pericias(CAR, 'if(situacao.paoCirco >= 2, 5, 2)', on('paoCirco'))),
+  // Língua de Prata: bônus igual à metade do nível num teste de perícia de Carisma.
+  'poder-nobre-lingua-de-prata': sit(['linguaPrata|Língua de Prata (teste de Carisma)'], pericias(CAR, 'floor(nivel / 2)', on('linguaPrata'))),
+  // Força Indomável: soma o nível num teste de Força ou Atletismo.
+  'poder-barbaro-forca-indomavel': sit(['forcaIndomavel|Força Indomável (teste)'], pericias(['atletismo'], 'nivel', on('forcaIndomavel'))),
+  // Dom da Profecia: +2 em um teste.
+  'poder-dom-da-profecia': sit(['domProfecia|Dom da Profecia (+2 num teste)'], [add('pericias.*', 2, on('domProfecia'))]),
+  // Julgamento Divino: Coragem: +2 em testes de ataque contra o inimigo com maior ND na cena.
+  'poder-paladino-julgamento-divino-coragem': sit(['coragem|Coragem (inimigo de maior ND)'], [add('ataque', 2, on('coragem'))]),
+  // Assassinar: o primeiro Ataque Furtivo que causar dano tem os dados extras dessa habilidade dobrados.
+  'poder-ladino-assassinar': sit(['assassinar|Assassinar (criatura analisada)'], [add('dano.d6', 'floor((niveis.ladino + 1) / 2)', 'situacao.assassinar > 0 and situacao.furtivo > 0')]),
+  // Liderar/Torcida etc. afetam aliados: ficam com a descrição.
+};
+
+/**
+ * Efeito dos usos gerados dos poderes ("pode gastar N PM"): campos 5º a 8º da linha de uso
+ * (máximo, rolagem, condição, efeito) e, se preciso, o custo. Efeitos: "liga:<situação>", "ataque[:nome]",
+ * "teste:<expr>", "rerola", "melhor", "alvo:…", "metade", "rd:<expr>".
+ */
+export const USOS_PODER = {
+  // Ataques extras.
+  'poder-arremesso-multiplo': { efeito: 'ataque:arremesso' },
+  'poder-ataque-com-escudo': { efeito: 'ataque' },
+  'poder-derrubar-aprimorado': { efeito: 'ataque' },
+  'poder-quebrar-aprimorado': { efeito: 'ataque' },
+  'poder-trespassar': { efeito: 'ataque' },
+  'poder-piqueiro': { efeito: 'ataque' },
+  'poder-dentes-afiados': { efeito: 'ataque:Mordida' },
+  'poder-membros-extras': { efeito: 'ataque:Patas' },
+  'poder-barbaro-frenesi': { efeito: 'ataque' },
+  'poder-bardo-danca-das-laminas': { efeito: 'ataque' },
+  'poder-bucaneiro-ripostar': { efeito: 'ataque' },
+  'poder-cavaleiro-postura-de-combate-castigo-de-ferro': { efeito: 'ataque' },
+  'poder-guerreiro-ataque-reflexo': { efeito: 'ataque' },
+  'poder-ladino-oportunismo': { efeito: 'ataque' },
+  // Aparar: teste de ataque com bônus igual ao nível (além do normal).
+  'poder-bucaneiro-aparar': { efeito: 'teste:nivel' },
+  // Rolar de novo.
+  'poder-sortudo': { efeito: 'rerola' },
+  'poder-bardo-lendas-e-historias': { efeito: 'rerola' },
+  'poder-cavaleiro-etiqueta': { efeito: 'rerola' },
+  'poder-nobre-jogo-da-corte': { efeito: 'rerola' },
+  'poder-origem-coracao-heroico': { efeito: 'rerola' },
+  'poder-origem-atletico-e-esforcado': { efeito: 'rerola' },
+  'poder-guerreiro-mestre-em-arma': { efeito: 'rerola' },
+  'poder-foco-em-pericia': { efeito: 'melhor' },
+  // Ligam um bônus.
+  'poder-espada-justiceira': { efeito: 'liga:espadaJusticeira' },
+  'poder-furia-divina': { efeito: 'liga:furiaDivina' },
+  'poder-armamento-aberrante': { efeito: 'liga:armamentoAberrante' },
+  'poder-empunhadura-rubra': { efeito: 'liga:empunhaduraRubra' },
+  'poder-visco-rubro': { efeito: 'liga:viscoRubro' },
+  'poder-asas-insetoides': { efeito: 'liga:asasInsetoides' },
+  'poder-bucaneiro-en-garde': { efeito: 'liga:enGarde' },
+  'poder-bucaneiro-touche': { efeito: 'liga:touche' },
+  'poder-cavaleiro-torre-armada': { efeito: 'liga:torreArmada' },
+  'poder-clerigo-abencoar-arma': { efeito: 'liga:armaAbencoada' },
+  'poder-forma-de-macaco': { efeito: 'liga:formaMacaco' },
+  'poder-ladino-fuga-formidavel': { efeito: 'liga:fuga' },
+  'poder-paladino-julgamento-divino-vindicacao': { efeito: 'liga:vindicacao' },
+  'poder-paladino-julgamento-divino-coragem': { efeito: 'liga:coragem' },
+  'poder-barbaro-impeto': { efeito: 'liga:impeto' },
+  'poder-cacador-impeto': { efeito: 'liga:impeto' },
+  'poder-guerreiro-impeto': { efeito: 'liga:impeto' },
+  'poder-conjurar-arma': { efeito: 'liga:armaConjurada' },
+  'poder-espada-solar': { efeito: 'liga:espadaSolar' },
+  'poder-percepcao-temporal': { efeito: 'liga:percepcaoTemporal' },
+  'poder-presas-primordiais': { efeito: 'liga:presasPrimordiais' },
+  'poder-barbaro-golpe-poderoso': { efeito: 'liga:golpePoderoso' },
+  'poder-druida-aspecto-do-verao': { efeito: 'liga:armaChamas' },
+  'poder-cavaleiro-investida-destruidora': { efeito: 'liga:investidaDestruidora' },
+  'poder-lutador-voadora': { efeito: 'liga:voadora' },
+  'poder-lutador-sequencia-destruidora': { efeito: 'liga:sequencia' },
+  'poder-origem-pao-e-circo': { efeito: 'liga:paoCirco' },
+  'poder-nobre-lingua-de-prata': { efeito: 'liga:linguaPrata' },
+  'poder-barbaro-forca-indomavel': { efeito: 'liga:forcaIndomavel' },
+  'poder-dom-da-profecia': { efeito: 'liga:domProfecia' },
+  'poder-ladino-assassinar': { efeito: 'liga:assassinar' },
+  // Opções do ataque contra o alvo.
+  'poder-guerreiro-romper-resistencias': { efeito: 'alvo:ignoraRD=10' },
+  'poder-guerreiro-golpe-de-raspao': { efeito: 'alvo:metadeErro' },
+  'poder-guerreiro-tornado-de-dor': { efeito: 'alvo:porAcerto=2' },
+  'poder-lutador-trocacao-tumultuosa': { efeito: 'alvo:area' },
+  'poder-lutador-cabecada': { efeito: 'alvo:desprevenido' },
+  // Golpe Demolidor: ignora a RD do objeto (toda).
+  'poder-guerreiro-golpe-demolidor': { efeito: 'alvo:ignoraRD=999' },
+  // Dano sofrido.
+  'poder-ladino-rolamento-defensivo': { efeito: 'metade' },
+  'poder-zumbificar': { efeito: 'metade' },
+  'poder-bloqueio-com-escudo': { efeito: 'rd:equipamento.escudo', cond: 'equipamento.escudo > 0' },
+  // Rolagens do texto.
+  'poder-caricia-sombria': { rolagem: '2d6' },
+  'poder-sopro-do-mar': { rolagem: '2d6' },
+  'poder-presas-venenosas': { rolagem: '1d12' },
+  'poder-cuspir-enxame': { rolagem: '2d6' },
+  'poder-servos-do-dragao': { rolagem: '2d4+1' },
+  'poder-tropas-duyshidakk': { rolagem: '1d4+1' },
+  'poder-poder-oculto': { rolagem: '1d6' },
+  'poder-inventor-automato-prototipado': { rolagem: '1d6' },
+  // Golpe Elemental: 1 PM para 1d6; a cada quatro níveis, +1 PM para +1d6.
+  'poder-bardo-golpe-elemental': { custo: 'n', max: '1 + floor(niveis.bardo / 4)', rolagem: '{n}d6', cond: 'situacao.inspiracao > 0' },
 };
 
 /** "Esta arma é ágil/adaptável…": campos da arma (o texto vem da descrição; estes não estão em adjetivos). */
@@ -504,7 +643,7 @@ export const ATAQUES = {
   'poder-estilo-desarmado': ['Ataque desarmado|1d6|x2|Impacto|desarmado|'], // ataques desarmados causam 1d6
   minotauro: ['Chifres|1d6|x2|Perfuração|natural|'],
   trog: ['Mordida|1d6|x2|Perfuração|natural|'],
-  'poder-presas-primordiais': ['Mordida|1d6|x2|Perfuração|natural|'],
+  'poder-presas-primordiais': ['Mordida|1d6|x2|Perfuração|natural|situacao.presasPrimordiais > 0'],
   'poder-dentes-afiados': ['Mordida|1d4|x2|Corte|natural|'],
   'poder-membros-extras': ['Patas insetoides (2)|1d4|x2|Corte|natural|'],
   'poder-druida-forma-selvagem': [

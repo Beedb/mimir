@@ -7,6 +7,7 @@
  */
 import type { CharacterRecord } from '@/core/characters/types';
 import { finalSpellCost } from '@/systems/spellCost';
+import { stepRange } from './targeting';
 import { findContent, findTable, parseNumber, type SystemRules } from '@/core/characters/systemRules';
 import { computeDerived, evaluate, worstState, type EvalContext, type Modifier } from '@/core/rules-engine';
 import type { Entry } from '@/core/packages/schema';
@@ -622,6 +623,8 @@ function computeT20Sheet(
     const steps = Math.trunc(sumFor('dano.passo', actx, sp.scope));
     const extraDice = Math.trunc(sumFor('dano.dados', actx, sp.scope));
     let dice = steps && damageTable ? stepDamage(sp.dano, steps, damageTable) : sp.dano;
+    // O crítico multiplica os dados da arma com passos, não dados extras nem bônus numéricos.
+    const critDice = /\d*d\d+/i.test(dice) ? dice : undefined;
     if (extraDice) dice = addDice(dice, extraDice);
     dice += diceFor(actx, sp.scope);
     const crit = parseCritical(sp.critico);
@@ -637,6 +640,8 @@ function computeT20Sheet(
       multiplier,
       range: sp.alcance,
       damageType: sp.tipo,
+      ...(critDice ? { critDice } : {}),
+      melee: !sp.arma.distancia,
     };
   };
 
@@ -690,7 +695,10 @@ function computeT20Sheet(
   const strikes: SheetStrike[] = strikeAbilities.map(({ a, e }) => {
     const conf = c.strikes?.[a.id];
     const effects = list(fieldsOf(e).efeitosGolpe).map((raw) => {
-      // Marcas (6º campo): "vantagem" (rola dois dados), "perdaPV:N" (perde N PV ao usar), "limitePV:F" (só com PV ≤ F do máximo).
+      // Marcas (6º campo): "vantagem" (rola dois dados), "perdaPV:N" (perde N PV ao usar), "limitePV:F" (só com PV ≤ F do máximo),
+      // "teleguiado" (ignora camuflagem e cobertura leves), "ignoraRD:N", "empurra" (1,5m a cada 10 de dano), "area" (todas as
+      // criaturas em alcance curto), "alcance:N" (passos de alcance), "acaoCompleta", "arremesso" (só armas de arremesso),
+      // "magia:N" (lança uma magia de até N círculo; o custo dela soma no golpe).
       const [key = '', label = key, cost = '0', max = '1', text = '', flags = ''] = raw.split('|').map((x) => x.trim());
       const m = Math.max(1, Number(max) || 1);
       const flag = (name: string) => flags.split(',').map((f) => f.split(':')).find(([n]) => n === name);
@@ -704,6 +712,7 @@ function computeT20Sheet(
         ...(flag('vantagem') ? { advantage: true } : {}),
         ...(flag('perdaPV') ? { lifeCost: Number(flag('perdaPV')![1]) || 0 } : {}),
         ...(flag('limitePV') ? { maxLifeFraction: Number(flag('limitePV')![1]) || 0 } : {}),
+        flags: Object.fromEntries(flags.split(',').filter(Boolean).map((f) => { const [n = '', v = '1'] = f.split(':'); return [n.trim(), Number(v) || 1]; })) as Record<string, number>,
       };
     });
     // "A soma deles será o custo do Golpe Pessoal (mínimo 1 PM)."
@@ -713,12 +722,27 @@ function computeT20Sheet(
     const limits = chosen.map((x) => x.maxLifeFraction).filter((x): x is number => !!x);
     const golpe = { ...golpeZero, ...Object.fromEntries(effects.map((x) => [x.key, x.value])) };
     const base = allSpecs.find((w) => w.id === conf?.itemId) ?? allSpecs[0];
+    const has = (f: string) => chosen.some((x) => x.flags[f] !== undefined);
+    const sumFlag = (f: string) => chosen.reduce((sum, x) => sum + (x.flags[f] ?? 0) * x.value, 0);
+    const target = {
+      ...(has('teleguiado') ? { ignoreLight: true } : {}),
+      ...(has('ignoraRD') ? { ignoreRd: sumFlag('ignoraRD') } : {}),
+      ...(has('empurra') ? { push: true } : {}),
+      ...(has('area') ? { area: true } : {}),
+    };
+    const baseRange = base?.alcance ?? (base && !base.arma.distancia ? 'Corpo a corpo' : undefined);
+    const spellCircle = has('magia') ? Math.max(...chosen.map((x) => x.flags.magia ?? 0)) : undefined;
     return {
       abilityId: a.id,
       name: a.name,
       itemId: base?.id,
-      effects,
+      effects: effects.map(({ flags: _f, ...x }) => x),
       cost,
+      ...(has('alcance') ? { range: stepRange(baseRange, sumFlag('alcance')) } : baseRange ? { range: baseRange } : {}),
+      ...(has('acaoCompleta') ? { fullAction: true } : {}),
+      ...(Object.keys(target).length ? { target } : {}),
+      ...(spellCircle ? { spellCircle, ...(conf?.spellId ? { spellId: conf.spellId } : {}) } : {}),
+      ...(has('arremesso') ? { thrownOnly: true, ...(base && !base.arma.arremesso ? { thrownMismatch: true } : {}) } : {}),
       ...(chosen.some((x) => x.advantage) ? { advantage: true } : {}),
       ...(lifeCost ? { lifeCost } : {}),
       ...(limits.length ? { maxLifeFraction: Math.min(...limits) } : {}),
@@ -836,9 +860,54 @@ function computeT20Sheet(
     };
   });
 
+  // Conjurador: o custo da magia escolhida (até o círculo do efeito) soma no golpe.
+  for (const st of strikes) {
+    if (!st.spellCircle || !st.spellId) continue;
+    const sp = spells.find((x) => x.id === st.spellId && (x.circle ?? 99) <= st.spellCircle! && x.cost !== null);
+    if (!sp) {
+      delete st.spellId;
+      continue;
+    }
+    st.spellCost = sp.cost!;
+    st.cost += sp.cost!;
+  }
+
   // Usos com custo ("chave|Rótulo|custo|nível mínimo na classe|máximo|rolagem|condição|efeito"): custo e rolagem podem
   // usar n (intensidade); "{expr}" na rolagem é calculado. Efeito: vazio gasta PM; "recupera" devolve PM; "temp" dá PM
   // temporários.
+  // Efeito (8º campo): vazio gasta PM; "recupera"; "temp"; "metade" (Durão); "liga:<situação>"; "ataque[:nome sugerido]"
+  // (ataque extra); "teste:<expr>" (teste de ataque com bônus); "rerola"; "melhor" (rola de novo e fica com o melhor);
+  // "alvo:ignoraRD=N|metadeErro|porAcerto=N|area|desprevenido" (opção do ataque contra o alvo); "rd:<expr>" (RD contra um dano).
+  const useEffect = (effect: string, label: string): Pick<SheetUse, 'effect' | 'situation' | 'attackHint' | 'testBonus' | 'target' | 'rd'> => {
+    const [kind = '', arg = ''] = effect.split(/:(.*)/s).map((x) => x.trim());
+    switch (kind) {
+      case 'recupera':
+        return { effect: 'recover' };
+      case 'temp':
+        return { effect: 'temp' };
+      case 'metade':
+        return { effect: 'halve' };
+      case 'liga':
+        return arg ? { effect: 'situation', situation: arg } : { effect: 'spend' };
+      case 'ataque':
+        return { effect: 'attack', ...(arg ? { attackHint: arg } : {}) };
+      case 'teste':
+        return { effect: 'test', testBonus: arg ? Math.floor(safeEval(arg, fullCtx, `bônus de ${label}`)) : 0 };
+      case 'rerola':
+        return { effect: 'reroll' };
+      case 'melhor':
+        return { effect: 'best' };
+      case 'alvo': {
+        const [n = '', v = ''] = arg.split('=');
+        const t = n === 'ignoraRD' ? { ignoreRd: Number(v) || 0 } : n === 'metadeErro' ? { halfOnMiss: true } : n === 'porAcerto' ? { perHit: Number(v) || 0 } : n === 'area' ? { area: true } : n === 'desprevenido' ? { flatFooted: true } : {};
+        return { effect: 'target', target: t };
+      }
+      case 'rd':
+        return { effect: 'reduce', rd: Math.max(0, Math.floor(safeEval(arg, fullCtx, `RD de ${label}`))) };
+      default:
+        return { effect: 'spend' };
+    }
+  };
   const uses: SheetUse[] = [];
   for (const { e, source, classLevel } of ownEntries)
     for (const raw of list(fieldsOf(e).usos)) {
@@ -852,7 +921,7 @@ function computeT20Sheet(
         const roll = rollT ? rollT.replace(/\{([^}]+)\}/g, (_m, ex: string) => String(Math.floor(safeEval(ex, c2, `rolagem de ${label}`)))) : '';
         return { cost: Math.max(0, Math.floor(safeEval(costExpr, c2, `custo de ${label}`))), ...(roll ? { roll } : {}) };
       });
-      uses.push({ key, label: withDcs(label), source, effect: effect === 'recupera' ? 'recover' : effect === 'temp' ? 'temp' : effect === 'metade' ? 'halve' : 'spend', options });
+      uses.push({ key, label: withDcs(label), source, options, ...useEffect(effect, `${label}`) });
     }
 
   // Dano sofrido: Evasão (alvo "evasao": 1 = Evasão, 2 = aprimorada; vale o maior), RD geral e por tipo, imunidades
@@ -867,7 +936,14 @@ function computeT20Sheet(
   }
   const pvResource = rules.resources.find((r) => r.id === 'pv')?.id ?? rules.resources[0]?.id;
   const damage: SheetDamage | undefined = pvResource
-    ? { resource: pvResource, evasion, rd: rdOf, immune, halvers: uses.filter((u) => u.effect === 'halve').map((u) => ({ key: u.key, label: u.label, cost: u.options[0]!.cost })) }
+    ? {
+        resource: pvResource,
+        evasion,
+        rd: rdOf,
+        immune,
+        halvers: uses.filter((u) => u.effect === 'halve').map((u) => ({ key: u.key, label: u.label, cost: u.options[0]!.cost })),
+        reducers: uses.filter((u) => u.effect === 'reduce' && (u.rd ?? 0) > 0).map((u) => ({ key: u.key, label: u.label, cost: u.options[0]!.cost, rd: u.rd! })),
+      }
     : undefined;
 
   // Recursos.
