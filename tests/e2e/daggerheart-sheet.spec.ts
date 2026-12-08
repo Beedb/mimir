@@ -11,24 +11,25 @@ test('cria um personagem de Daggerheart com pacote fictício', async ({ page }) 
 
   await page.goto('./#/personagens/novo');
   await expect(page.getByText('Novo personagem • Daggerheart')).toBeVisible();
-  await page.getByLabel('Nome do personagem').fill('Vigia Teste');
-  await page.getByRole('button', { name: /Próximo: Classe/ }).click();
+  // Passos do livro: classe, herança, atributos, informações, equipamento, origem (nome), Experiências, cartas, vínculos, revisão.
   await page.getByRole('option', { name: /Vigia de Teste/ }).click();
   await page.getByLabel('Subclasse').selectOption('Atalaia');
-  await page.getByRole('button', { name: /Próximo: Ancestralidade/ }).click();
+  await page.getByRole('button', { name: /Próximo: Herança/ }).click();
   await page.getByRole('option', { name: /Povo de Ensaio/ }).click();
-  await page.getByRole('button', { name: /Próximo: Comunidade/ }).click();
   await page.getByRole('option', { name: /Vila de Ensaio/ }).click();
   await page.getByRole('button', { name: /Próximo: Atributos/ }).click();
   await page.getByLabel('Agilidade').selectOption('1');
   await page.getByLabel('Instinto').selectOption('1');
   await page.getByLabel('Conhecimento').selectOption('-1');
+  await page.getByRole('button', { name: /Próximo: Informações adicionais/ }).click();
   await page.getByRole('button', { name: /Próximo: Equipamento/ }).click();
   await page.getByLabel('Arma principal (1º patamar)').selectOption({ label: 'Cajado de ensaio — Instinto, d6+1 mág, Duas mãos' });
   await page.getByLabel('Armadura (1º patamar)').selectOption({ index: 1 });
+  await page.getByRole('button', { name: /Próximo: Origem/ }).click();
+  await page.getByLabel('Nome do personagem').fill('Vigia Teste');
   await page.getByRole('button', { name: /Próximo: Experiências/ }).click();
   await page.getByLabel('Experiência 1').fill('Sentinela');
-  await page.getByRole('button', { name: '9 Revisão' }).click();
+  await page.getByRole('button', { name: '10 Revisão' }).click();
   await expect(page.getByText('Nenhum problema encontrado.')).toBeVisible();
   await page.getByRole('button', { name: 'Criar personagem' }).click();
 
