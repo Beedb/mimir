@@ -264,8 +264,9 @@ function classify(file, anchor) {
   }
   if (file.startsWith('3 — ')) return { type: 'regra', category: /Mecânicas do mestre/.test(file) ? 'mecanicas-mestre' : 'sessoes-campanhas' };
   if (file.startsWith('4 — ')) {
-    if (/Fichas dos adversários/.test(file)) return { type: 'regra', category: 'adversarios' };
-    if (/Fichas dos ambientes/.test(file)) return { type: 'regra', category: 'ambientes' };
+    // Nota única ("Adversários e Ambientes.md#Fichas dos Adversários") ou notas separadas.
+    if (/Fichas dos adversários/.test(file) || a === 'fichas dos adversarios') return { type: 'regra', category: 'adversarios' };
+    if (/Fichas dos ambientes/.test(file) || a === 'fichas dos ambientes') return { type: 'regra', category: 'ambientes' };
     return { type: 'regra', category: 'adversarios-ambientes' };
   }
   if (file.startsWith('5 — ')) return { type: 'regra', category: 'cenarios' };
