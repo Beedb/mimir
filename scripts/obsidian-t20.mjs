@@ -20,14 +20,20 @@ if (!ROOT || !OUT) {
 }
 
 // ---------------------------------------------------------------- utilidades
-// Links internos do cofre ("[texto](<nota.md#se\u00E7\u00E3o>)") viram texto e marcadores de bloco ("^id" sozinho na linha)
-// somem j\u00E1 na leitura, porque alguns campos (ex.: obriga\u00E7\u00F5es dos deuses) n\u00E3o passam por cleanMd.
-const read = (rel) =>
+// Links internos do cofre ("[texto](<nota.md#seção>)") viram texto e marcadores de bloco ("^id" sozinho na linha)
+// somem já na leitura, porque alguns campos (ex.: obrigações dos deuses) não passam por cleanMd.
+const readRaw = (rel) =>
   readFileSync(join(ROOT, rel), 'utf8')
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .replace(/\[([^\]]+)\]\(<[^>]*>\)/g, '$1')
     .replace(/\n\n\^[A-Za-z0-9-]+[ \t]*(?=\n|$)/g, '');
+/**
+ * Notas que podem estar juntas em um arquivo só: o capítulo 4 pode ser uma nota única ("Magias.md") com um título de
+ * nível 1 para cada parte. Cada parte é lida como se fosse a nota separada de antes.
+ */
+const VIRTUAL = new Map();
+const read = (rel) => VIRTUAL.get(rel) ?? readRaw(rel);
 const listMd = (relDir) =>
   readdirSync(join(ROOT, relDir))
     .filter((f) => f.endsWith('.md') && statSync(join(ROOT, relDir, f)).isFile())
@@ -660,6 +666,19 @@ const num = (s) => {
 ruleNote(`${D3}/Itens Superiores.md`, 'itens-superiores', C3);
 
 // Capítulo 4 — magia
+{
+  // Nota única: "# Magias", "# Lista de Magias Arcanas", "# Lista de Magias Divinas", "# Descrição das Magias".
+  const PARTS = ['Lista de Magias Arcanas', 'Lista de Magias Divinas', 'Descrição das Magias'];
+  const rel = `${D4}/Magias.md`;
+  if (!existsSync(join(ROOT, `${D4}/Descrição das Magias.md`))) {
+    const lines = readRaw(rel).split('\n');
+    const starts = PARTS.map((p) => lines.findIndex((l) => l.trim() === `# ${p}`));
+    if (starts.some((i) => i < 0)) throw new Error(`${rel}: faltam os títulos ${PARTS.filter((_, i) => starts[i] < 0).join(', ')}`);
+    const cuts = [0, ...starts, lines.length];
+    VIRTUAL.set(rel, lines.slice(cuts[0], cuts[1]).join('\n').trimEnd() + '\n');
+    PARTS.forEach((p, i) => VIRTUAL.set(`${D4}/${p}.md`, lines.slice(cuts[i + 1], cuts[i + 2]).join('\n').trimEnd() + '\n'));
+  }
+}
 ruleNote(`${D4}/Magias.md`, 'regras-magia', C4);
 const spellNames = new Map();
 for (const f of ['Lista de Magias Arcanas', 'Lista de Magias Divinas']) {
