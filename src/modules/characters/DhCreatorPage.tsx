@@ -1,8 +1,9 @@
 /**
- * Criador de personagem de Daggerheart, seguindo os passos de "Criação de
- * Personagem": classe e subclasse, ancestralidade, comunidade, atributos,
- * equipamento inicial, Experiências e cartas de domínio. Números (distribuição de
- * atributos, Esperança inicial, valor das Experiências) vêm do pacote.
+ * Criador de personagem de Daggerheart, nos nove passos de "Criação de Personagem":
+ * classe e subclasse, herança (ancestralidade e comunidade), atributos, informações
+ * adicionais (Evasão e Esperança), equipamento, origem, Experiências, cartas de
+ * domínio e vínculos. Números (distribuição de atributos, Esperança inicial, valor
+ * das Experiências) e textos (cartas, perguntas da classe) vêm do pacote.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -11,7 +12,7 @@ import { contentsOfType, findContent, type SystemRules } from '@/core/characters
 import type { CharacterRecord } from '@/core/characters/types';
 import { notify } from '@/core/notifications/notify';
 import type { SystemAdapter } from '@/systems/types';
-import { attributeArray, classDomains, DH_ATTRS, subclassesOf } from '@/systems/daggerheart/character';
+import { attributeArray, classDomains, classItemOptions, classQuestions, DH_ATTRS, domainCards, subclassesOf } from '@/systems/daggerheart/character';
 import { dhEquipment, itemFromEquipment, type DhEquipment } from '@/systems/daggerheart/equipment';
 import { Button, ButtonLink, Card, Field, Markdown, PageHeader, Select, TextArea, TextInput, uiStyles } from '@/shared/components/uiAll';
 import { createId } from '@/shared/utilities/ids';
@@ -23,16 +24,18 @@ import { signed, useComputedSheet } from './useCharacterData';
 import s from './characters.module.css';
 
 const STEPS = [
-  { id: 'conceito', label: 'Conceito' },
   { id: 'classe', label: 'Classe' },
-  { id: 'ancestralidade', label: 'Ancestralidade' },
-  { id: 'comunidade', label: 'Comunidade' },
+  { id: 'heranca', label: 'Herança' },
   { id: 'atributos', label: 'Atributos' },
+  { id: 'informacoes', label: 'Informações adicionais' },
   { id: 'equipamento', label: 'Equipamento' },
+  { id: 'origem', label: 'Origem' },
   { id: 'experiencias', label: 'Experiências' },
-  { id: 'cartas', label: 'Cartas de domínio' },
+  { id: 'cartas', label: 'Cartas' },
+  { id: 'vinculos', label: 'Vínculos' },
   { id: 'revisao', label: 'Revisão' },
 ] as const;
+const CARDS_AT_START = 2;
 
 type Draft = ReturnType<typeof newCharacter>;
 
@@ -50,10 +53,12 @@ export function DhCreatorPage({
   systemPicker: ReactNode;
 }) {
   const [step, setStep] = useState(0);
-  const [cards, setCards] = useState<{ name: string; domain: string }[]>([
-    { name: '', domain: '' },
-    { name: '', domain: '' },
-  ]);
+  const [cards, setCards] = useState<string[]>([]);
+  const [gender, setGender] = useState('');
+  const [appearance, setAppearance] = useState('');
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [bonds, setBonds] = useState('');
+  const [classItem, setClassItem] = useState('');
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -66,6 +71,11 @@ export function DhCreatorPage({
   const classRc = findContent(rules, draft.classes[0]?.uid);
   const subclasses = subclassesOf(classRc?.data);
   const domains = classDomains(classRc?.data);
+  const questions = classQuestions(classRc?.data);
+  const itemOptions = classItemOptions(classRc?.data);
+  const domainKey = domains.join('|');
+  const cardOptions = useMemo(() => domainCards(rules.contents, domainKey ? domainKey.split('|') : [], 1), [rules.contents, domainKey]);
+  const originStep = STEPS.findIndex((x) => x.id === 'origem');
   const arr = attributeArray(rules);
   const expCount = Number(rules.formulas.experienciasIniciais);
   const expValue = Number(rules.formulas.experienciaValor);
@@ -82,16 +92,30 @@ export function DhCreatorPage({
   const finish = async () => {
     if (!draft.name.trim()) {
       notify.warning('Dê um nome ao personagem antes de criar.');
-      setStep(0);
+      setStep(originStep);
       return;
     }
     setSaving(true);
     try {
       const abilities = [...draft.abilities];
-      for (const cd of cards) if (cd.name.trim()) abilities.push({ id: createId(), name: cd.name.trim(), source: `Carta de domínio${cd.domain ? ` (${cd.domain})` : ''}`, level: 1 });
+      for (const uid of cards) {
+        const rc = cardOptions.find((c) => c.uid === uid);
+        if (rc) abilities.push({ id: createId(), uid: rc.uid, name: rc.title, source: `Carta de domínio (${String(rc.data.mechanics?.fields?.dominio ?? '')})`, level: Number(rc.data.mechanics?.fields?.nivel) || 1 });
+      }
+      const inventory = classItem ? [...draft.inventory, { id: createId(), name: classItem, kind: 'outro', qty: 1, slots: 0, equipped: false }] : draft.inventory;
+      const answered = questions.origem.filter((q) => answers[q]?.trim());
+      const story = [
+        draft.story,
+        gender.trim() && `**Gênero e pronomes:** ${gender.trim()}`,
+        appearance.trim() && `## Aparência\n\n${appearance.trim()}`,
+        answered.length > 0 && `## Origem\n\n${answered.map((q) => `**${q}**\n${answers[q]!.trim()}`).join('\n\n')}`,
+        bonds.trim() && `## Vínculos\n\n${bonds.trim()}`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
       const hope = Number(rules.formulas.esperancaInicial);
       const resources = Number.isFinite(hope) ? { ...draft.resources, esperanca: { current: hope, temp: 0 } } : draft.resources;
-      const rec = await saveCharacter({ ...draft, name: draft.name.trim(), abilities, resources, experiences: experiences.filter((x) => x.name.trim()) }, `Personagem "${draft.name.trim()}" criado`, 'criar');
+      const rec = await saveCharacter({ ...draft, name: draft.name.trim(), abilities, inventory, story, resources, experiences: experiences.filter((x) => x.name.trim()) }, `Personagem "${draft.name.trim()}" criado`, 'criar');
       notify.success('Personagem criado.');
       navigate(`/personagens/${rec.id}`);
     } catch (e) {
@@ -129,23 +153,16 @@ export function DhCreatorPage({
       <Card className={s.stepBody}>
         <h2 className={s.stepTitle}>{current.label}</h2>
 
-        {current.id === 'conceito' && (
-          <div className={s.formGrid}>
-            {systemPicker}
-            <Field label="Nome do personagem" htmlFor="c-name">
-              <TextInput id="c-name" value={draft.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" />
-            </Field>
-            <Field label="Jogador" htmlFor="c-player">
-              <TextInput id="c-player" value={draft.player ?? ''} onChange={(e) => set({ player: e.target.value })} />
-            </Field>
-            <Field label="Conceito" htmlFor="c-concept" help="Uma frase sobre quem é o personagem.">
-              <TextArea id="c-concept" rows={2} value={draft.concept ?? ''} onChange={(e) => set({ concept: e.target.value })} />
-            </Field>
-          </div>
-        )}
-
         {current.id === 'classe' && (
-          <div className={s.split}>
+          <>
+            <div className={s.formGrid}>
+              {systemPicker}
+              <Field label="Jogador" htmlFor="c-player">
+                <TextInput id="c-player" value={draft.player ?? ''} onChange={(e) => set({ player: e.target.value })} />
+              </Field>
+            </div>
+            <p className={uiStyles.muted}>A classe dá acesso a habilidades e feitiços; a subclasse define no que o personagem vai focar.</p>
+            <div className={s.split}>
             <ContentList contents={classes} selected={draft.classes[0]?.uid} label="Buscar classes" onSelect={(rc) => set({ classes: [{ ...refOf(rc), levels: 1 }], subclass: undefined })} />
             <div>
               {classRc ? (
@@ -170,15 +187,24 @@ export function DhCreatorPage({
                 <p className={uiStyles.muted}>Escolha uma classe.</p>
               )}
             </div>
-          </div>
+            </div>
+          </>
         )}
 
-        {current.id === 'ancestralidade' && (
-          <ContentList contents={ancestries} selected={draft.race?.uid} label="Buscar ancestralidades" onSelect={(rc) => set({ race: refOf(rc) })} />
-        )}
-
-        {current.id === 'comunidade' && (
-          <ContentList contents={communities} selected={draft.origin?.uid} label="Buscar comunidades" onSelect={(rc) => set({ origin: refOf(rc) })} />
+        {current.id === 'heranca' && (
+          <>
+            <p className={uiStyles.muted}>A herança é a combinação de uma ancestralidade e uma comunidade: a aparência física do personagem e o ambiente onde ele cresceu.</p>
+            <div className={s.split}>
+              <div>
+                <h3 className={s.subTitle}>Ancestralidade{draft.race ? `: ${draft.race.name}` : ''}</h3>
+                <ContentList contents={ancestries} selected={draft.race?.uid} label="Buscar ancestralidades" onSelect={(rc) => set({ race: refOf(rc) })} />
+              </div>
+              <div>
+                <h3 className={s.subTitle}>Comunidade{draft.origin ? `: ${draft.origin.name}` : ''}</h3>
+                <ContentList contents={communities} selected={draft.origin?.uid} label="Buscar comunidades" onSelect={(rc) => set({ origin: refOf(rc) })} />
+              </div>
+            </div>
+          </>
         )}
 
         {current.id === 'atributos' && (
@@ -220,6 +246,23 @@ export function DhCreatorPage({
           </>
         )}
 
+        {current.id === 'informacoes' && (
+          <>
+            <p className={uiStyles.muted}>Anote a Evasão inicial da classe; o personagem começa com Pontos de Esperança.</p>
+            <div className={s.statRow}>
+              <div className={s.stat}>
+                <span className={s.statLabel}>Evasão</span>
+                <span className={s.statValue}>{preview && 'evasao' in preview.derived.values ? preview.derived.values.evasao : '—'}</span>
+              </div>
+              <div className={s.stat}>
+                <span className={s.statLabel}>Esperança</span>
+                <span className={s.statValue}>{Number.isFinite(Number(rules.formulas.esperancaInicial)) ? Number(rules.formulas.esperancaInicial) : '—'}</span>
+              </div>
+            </div>
+            {!classRc && <p className={uiStyles.muted}>Escolha a classe para ver a Evasão inicial.</p>}
+          </>
+        )}
+
         {current.id === 'equipamento' && (
           <div className={s.formGrid}>
             {equipment.length === 0 && <p className={uiStyles.muted}>Nenhuma tabela de armas ou armaduras nos pacotes ativos.</p>}
@@ -245,9 +288,41 @@ export function DhCreatorPage({
                 ))}
               </Select>
             </Field>
-            {classRc?.data.mechanics?.fields?.itensDeClasse && (
-              <p className={uiStyles.muted}>Itens de classe: {String(classRc.data.mechanics.fields.itensDeClasse)} (adicione na ficha, se quiser).</p>
+            {itemOptions.length > 0 && (
+              <Field label="Item de classe" htmlFor="c-class-item" help="Vai para o inventário.">
+                <Select id="c-class-item" value={classItem} onChange={(e) => setClassItem(e.target.value)}>
+                  <option value="">—</option>
+                  {itemOptions.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             )}
+          </div>
+        )}
+
+        {current.id === 'origem' && (
+          <div className={s.formGrid}>
+            <Field label="Nome do personagem" htmlFor="c-name">
+              <TextInput id="c-name" value={draft.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" />
+            </Field>
+            <Field label="Gênero e pronomes" htmlFor="c-gender">
+              <TextInput id="c-gender" value={gender} onChange={(e) => setGender(e.target.value)} />
+            </Field>
+            <Field label="Conceito" htmlFor="c-concept" help="Uma frase sobre quem é o personagem.">
+              <TextArea id="c-concept" rows={2} value={draft.concept ?? ''} onChange={(e) => set({ concept: e.target.value })} />
+            </Field>
+            <Field label="Aparência e postura" htmlFor="c-look" help="Use as opções de descrição da ficha da classe ou crie as suas.">
+              <TextArea id="c-look" rows={3} value={appearance} onChange={(e) => setAppearance(e.target.value)} />
+            </Field>
+            {questions.origem.length === 0 && <p className={uiStyles.muted}>{classRc ? 'A classe não traz perguntas de origem no pacote.' : 'Escolha a classe para ver as perguntas de origem.'}</p>}
+            {questions.origem.map((q, i) => (
+              <Field key={q} label={q} htmlFor={`c-q-${i}`}>
+                <TextArea id={`c-q-${i}`} rows={2} value={answers[q] ?? ''} onChange={(e) => setAnswers({ ...answers, [q]: e.target.value })} />
+              </Field>
+            ))}
           </div>
         )}
 
@@ -278,27 +353,52 @@ export function DhCreatorPage({
         {current.id === 'cartas' && (
           <>
             <p className={uiStyles.muted}>
-              Escolha duas cartas de nível 1 dos domínios da classe{domains.length ? ` (${domains.join(' e ')})` : ''}. As cartas ainda não estão transcritas no pacote: anote o nome de cada uma.
+              Escolha {CARDS_AT_START} cartas de nível 1 dos domínios da classe{domains.length ? ` (${domains.join(' e ')})` : ''}. Se dividirem o baralho, combine com os outros jogadores para não escolherem as mesmas cartas. Escolhidas: {cards.length} de {CARDS_AT_START}.
             </p>
-            <div className={s.formGrid}>
-              {cards.map((cd, i) => (
-                <div key={i} className={uiStyles.row}>
-                  <Field label={`Carta ${i + 1}`} htmlFor={`c-card-${i}`}>
-                    <TextInput id={`c-card-${i}`} value={cd.name} onChange={(e) => setCards(cards.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                  </Field>
-                  <Field label="Domínio" htmlFor={`c-card-d-${i}`}>
-                    <Select id={`c-card-d-${i}`} value={cd.domain} onChange={(e) => setCards(cards.map((x, j) => (j === i ? { ...x, domain: e.target.value } : x)))}>
-                      <option value="">—</option>
-                      {domains.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                </div>
-              ))}
-            </div>
+            {!classRc ? (
+              <p className={uiStyles.muted}>Escolha a classe para ver as cartas.</p>
+            ) : cardOptions.length === 0 ? (
+              <p className={uiStyles.muted}>Nenhuma carta de domínio nos pacotes ativos.</p>
+            ) : (
+              <ul className={s.pickList} aria-label="Cartas de domínio">
+                {cardOptions.map((c) => {
+                  const on = cards.includes(c.uid);
+                  const f = c.data.mechanics?.fields ?? {};
+                  return (
+                    <li key={c.uid}>
+                      <button
+                        type="button"
+                        aria-pressed={on}
+                        disabled={!on && cards.length >= CARDS_AT_START}
+                        className={cx(s.pickItem, on && s.pickItemActive)}
+                        onClick={() => setCards(on ? cards.filter((x) => x !== c.uid) : [...cards, c.uid])}
+                      >
+                        <span className={s.pickTitle}>
+                          {c.title} <span className={uiStyles.muted}>{[String(f.dominio ?? ''), String(f.tipoCarta ?? ''), `custo de troca ${String(f.custoRecordar ?? '—')}`].filter(Boolean).join(' · ')}</span>
+                        </span>
+                        {c.data.summary && <span className={s.pickSummary}>{c.data.summary}</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+
+        {current.id === 'vinculos' && (
+          <>
+            <p className={uiStyles.muted}>Faça perguntas aos outros personagens da mesa (as da classe ou as suas) e discutam como se conheceram, o que os uniu e por que viajam juntos.</p>
+            {questions.vinculos.length > 0 && (
+              <ul>
+                {questions.vinculos.map((q) => (
+                  <li key={q}>{q}</li>
+                ))}
+              </ul>
+            )}
+            <Field label="Vínculos" htmlFor="c-bonds" help="Anote as respostas e o que o grupo decidiu.">
+              <TextArea id="c-bonds" rows={5} value={bonds} onChange={(e) => setBonds(e.target.value)} />
+            </Field>
           </>
         )}
 

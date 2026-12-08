@@ -4,7 +4,7 @@ import type { SystemRules } from '@/core/characters/systemRules';
 import type { CharacterRecord } from '@/core/characters/types';
 import { newCharacter } from '@/core/characters/repository';
 import type { ResolvedContent } from '@/core/packages/repository';
-import { attributeArray, computeDhSheet, subclassesOf } from '@/systems/daggerheart/character';
+import { attributeArray, classItemOptions, classQuestions, computeDhSheet, domainCards, subclassesOf } from '@/systems/daggerheart/character';
 import { abilityBonus, dhEquipment, itemFromEquipment, parseMarkdownTable } from '@/systems/daggerheart/equipment';
 
 // Dados fictícios: as fórmulas têm o mesmo formato das do pacote, com números de teste.
@@ -111,5 +111,24 @@ describe('fichas de Daggerheart (dados fictícios)', () => {
     const bad = computeDhSheet(build({ baseAttributes: { agi: 3, for: 3 }, inventory: [], modifiers: [{ id: 'm', target: 'pvMax', op: 'add', value: '6', source: 'teste' }] }), rules);
     expect(bad.issues.map((i) => i.id).sort()).toEqual(['distribuicao-atributos', 'pv-limite', 'sem-armadura']);
     expect(bad.state).toBe('invalid');
+  });
+});
+
+describe('criação de personagem de Daggerheart (dados fictícios)', () => {
+  it('lê perguntas de origem e de vínculo da classe', () => {
+    const cls = content('c', 'classe', 'Classe Teste', {
+      sections: [
+        { id: 'a', title: 'A', content: 'Texto.', sections: [{ id: 'b', title: 'B', content: '> **Perguntas de Origem**\n>\n> Responda.\n> - Pergunta inventada um?\n> - Pergunta inventada dois?\n\n> **Vínculos**\n>\n> Pergunte.\n> - Vínculo inventado?' }] },
+      ],
+      mechanics: { fields: { itensDeClasse: 'Um pião ou uma pena azul' } },
+    });
+    expect(classQuestions(cls.data)).toEqual({ origem: ['Pergunta inventada um?', 'Pergunta inventada dois?'], vinculos: ['Vínculo inventado?'] });
+    expect(classItemOptions(cls.data)).toEqual(['Um pião', 'uma pena azul']);
+  });
+
+  it('lista as cartas dos domínios da classe até o nível', () => {
+    const card = (id: string, dominio: string, nivel: number) => content(id, 'carta-dominio', id, { mechanics: { fields: { dominio, nivel } } });
+    const all = [card('a', 'Névoa', 1), card('b', 'Névoa', 2), card('c', 'Brasa', 1), card('d', 'Pedra', 1), content('e', 'classe', 'e')];
+    expect(domainCards(all, ['Névoa', 'Brasa'], 1).map((c) => c.title)).toEqual(['a', 'c']);
   });
 });

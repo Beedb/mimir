@@ -490,6 +490,40 @@ function cenarioSheets(rel, base) {
   return entriesFromCallouts(sheets, { ...base, title: undefined });
 }
 
+/**
+ * Cartas de domínio: um assunto por carta (tipo carta-dominio), a partir dos callouts
+ * "> [!note] Nome" / "> *Nível N · Tipo · Custo de troca N*" sob o título do domínio.
+ */
+function domainCards(rel, base) {
+  let domain = '';
+  let n = 0;
+  const lines = read(rel).split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const h = lines[i].match(/^##\s+(.+?)\s*$/);
+    if (h) domain = h[1];
+    const m = lines[i].match(/^>\s*\[![^\]]*\][+-]?\s*(.+)$/);
+    if (!m || !domain) continue;
+    const body = [];
+    let j = i + 1;
+    while (j < lines.length && lines[j].startsWith('>')) body.push(lines[j++].replace(/^>\s?/, ''));
+    i = j - 1;
+    const hm = (body[0] ?? '').match(/^\*Nível\s+(\d+)\s*·\s*([^·]+?)\s*·\s*Custo de troca\s+(\d+)\*$/);
+    if (!hm) continue;
+    const text = cleanMd(body.slice(1).join('\n')).trim();
+    addEntry({
+      ...base,
+      type: 'carta-dominio',
+      category: 'cartas-dominio',
+      title: m[1].trim(),
+      summary: summaryOf(text),
+      sections: [{ id: 'descricao', title: 'Descrição', content: `*Nível ${hm[1]} · ${hm[2]} · Custo de troca ${hm[3]}*\n\n${text}` }],
+      mechanics: { fields: { dominio: domain, nivel: Number(hm[1]), tipoCarta: hm[2], custoRecordar: Number(hm[3]) } },
+    });
+    n++;
+  }
+  return n;
+}
+
 /** Nota inteira: um assunto por título de nível 1 (ou um só, se não houver). */
 function wholeNote(rel, base, tree = parseHeadings(read(rel))) {
   if (base.category === 'adversarios' || base.category === 'ambientes' || base.category === 'adversarios-ambientes') {
@@ -527,6 +561,10 @@ const process1 = (g) => {
   seenFiles.add(g.file);
   if (!has(g.file)) {
     avisos.push(`nota ainda não existe: ${g.file}`);
+    return;
+  }
+  if (/(^|\/)Cartas de domínio\.md$/i.test(g.file) && !g.anchors.length) {
+    if (!domainCards(g.file, { chapter: g.chapter, page: g.page })) avisos.push(`nenhuma carta lida em ${g.file}`);
     return;
   }
   if (g.anchors.length) {

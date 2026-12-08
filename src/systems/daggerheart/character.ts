@@ -63,6 +63,50 @@ export function subclassesOf(entry: Entry | undefined): string[] {
   return (sec?.sections ?? []).map((s) => s.title);
 }
 
+/**
+ * Perguntas de origem e de vínculo da classe: listas sob "**Perguntas de Origem**" e
+ * "**Vínculos**" (callouts do guia da classe), em qualquer seção do assunto.
+ */
+export function classQuestions(entry: Entry | undefined): { origem: string[]; vinculos: string[] } {
+  const out = { origem: [] as string[], vinculos: [] as string[] };
+  const walk = (secs: Entry['sections'] | undefined) => {
+    for (const sec of secs ?? []) {
+      let into: string[] | null = null;
+      for (const raw of (sec.content ?? '').split('\n')) {
+        const line = raw.replace(/^\s*>\s?/, '').trim();
+        const h = line.match(/^\*\*(.+?)\*\*$/);
+        if (h) {
+          const k = normalizeSearch(h[1]!);
+          into = k.startsWith('perguntas de origem') ? out.origem : k.startsWith('vinculos') ? out.vinculos : null;
+          continue;
+        }
+        if (!raw.trim()) into = null;
+        const q = line.match(/^[-•]\s+(.+)$/);
+        if (into && q) into.push(q[1]!);
+      }
+      walk(sec.sections);
+    }
+  };
+  walk(entry?.sections);
+  return out;
+}
+
+/** Cartas de domínio (assuntos do tipo carta-dominio) dos domínios dados, do nível 1 até o nível dado. */
+export function domainCards<T extends { type: string; data: Entry }>(contents: T[], domains: string[], maxLevel: number): T[] {
+  const want = new Set(domains.map(normalizeSearch));
+  return contents.filter((c) => {
+    if (c.type !== 'carta-dominio') return false;
+    const f = fieldsOf(c.data);
+    return want.has(normalizeSearch(String(f.dominio ?? ''))) && Number(f.nivel) >= 1 && Number(f.nivel) <= maxLevel;
+  });
+}
+
+/** "Um livro de romance ou uma carta que nunca foi aberta" → as opções. */
+export function classItemOptions(entry: Entry | undefined): string[] {
+  const t = String(fieldsOf(entry).itensDeClasse ?? '').trim();
+  return t ? t.split(/\s+ou\s+/i).map((x) => x.trim()).filter(Boolean) : [];
+}
+
 export function computeDhSheet(c: CharacterRecord, rules: SystemRules, missing: 'error' | 'zero' = 'zero'): ComputedSheet {
   const issues: SheetIssue[] = [];
   const formulas = rules.formulas;
