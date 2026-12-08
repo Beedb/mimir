@@ -307,6 +307,45 @@ const orderBy = new Map();
 const avisos = [...preAvisos];
 const seenFiles = new Set();
 
+/**
+ * Divide um texto longo em pedaços de até MAX_TEXT, cortando antes de parágrafos que
+ * começam com uma linha só em negrito (**TÍTULO**). Corta primeiro nos títulos em
+ * maiúsculas e, se um pedaço ainda passar, em qualquer título em negrito ou imagem.
+ * Retorna [{ title, text }]; o primeiro pedaço é o texto que fica na própria seção.
+ */
+function splitBig(text) {
+  const blocks = (txt, re) => {
+    const out = [];
+    for (const para of txt.split(/\n\n/)) {
+      // título em negrito ou, no corte fino, uma imagem sozinha no parágrafo (título = nome dela)
+      const m = para.match(/^\*\*([^*\n]+)\*\*[ \t]*(?:\n|$)/) ?? (re.fine ? para.match(/^!\[([^\]\n]+)\]\(data:[^)]+\)$/) : null);
+      if (out.length === 0 || (m && re.test(m[1]))) out.push({ title: m ? m[1].trim() : '', paras: [para] });
+      else out[out.length - 1].paras.push(para);
+    }
+    return out.map((b) => ({ title: b.title, text: b.paras.join('\n\n') }));
+  };
+  const group = (bs) => {
+    const out = [];
+    for (const b of bs) {
+      const last = out[out.length - 1];
+      if (last && last.text.length + 2 + b.text.length <= MAX_TEXT) last.text += `\n\n${b.text}`;
+      else out.push({ ...b });
+    }
+    return out;
+  };
+  const caps = (t) => t === t.toUpperCase() && /[A-ZÀ-Ý]/.test(t);
+  const out = [];
+  for (const big of group(blocks(text, { test: caps }))) {
+    if (big.text.length <= MAX_TEXT) out.push(big);
+    else {
+      const fine = group(blocks(big.text, { test: () => true, fine: true }));
+      if (fine[0] && !fine[0].title) fine[0].title = big.title;
+      out.push(...fine);
+    }
+  }
+  return out.map((p, k) => ({ title: (p.title || `Continuação ${k + 1}`).slice(0, 300), text: p.text }));
+}
+
 function addEntry(e) {
   let id = e.id ?? slug(e.title);
   if (usedIds.has(id)) {
@@ -315,11 +354,20 @@ function addEntry(e) {
     id = `${id}-${k}`;
   }
   usedIds.add(id);
-  // Imagem que deixaria a seção acima do limite de texto vai para a imagem do assunto.
+  // Seção acima do limite de texto (imagens embutidas) é dividida em subseções nos
+  // títulos em negrito; se um pedaço ainda passar, a imagem vai para a do assunto.
   let image;
   const fitImages = (secs) =>
     secs.map((s) => {
       let content = s.content;
+      let extra = [];
+      if (content && content.length > MAX_TEXT) {
+        const parts = splitBig(content);
+        if (parts.length > 1) {
+          content = parts[0].text;
+          extra = parts.slice(1).map((p, k) => ({ id: `${s.id}-${k + 2}`.slice(0, 120), title: p.title, content: p.text }));
+        }
+      }
       if (content && content.length > MAX_TEXT) {
         content = content.replace(/!\[([^\]]*)\]\((data:image\/[^)]+)\)/g, (all, alt, data) => {
           if (!image && data.length < 3_000_000) {
@@ -330,7 +378,8 @@ function addEntry(e) {
           return '';
         });
       }
-      return { ...s, ...(content !== undefined ? { content } : {}), ...(s.sections ? { sections: fitImages(s.sections) } : {}) };
+      const subs = [...fitImages(extra), ...(s.sections ? fitImages(s.sections) : [])];
+      return { ...s, ...(content !== undefined ? { content } : {}), ...(subs.length ? { sections: subs } : {}) };
     });
   e.sections = fitImages(e.sections ?? []);
   const order = (orderBy.get(e.category) ?? 0) + 1;
