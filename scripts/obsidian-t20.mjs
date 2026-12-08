@@ -20,7 +20,14 @@ if (!ROOT || !OUT) {
 }
 
 // ---------------------------------------------------------------- utilidades
-const read = (rel) => readFileSync(join(ROOT, rel), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+// Links internos do cofre ("[texto](<nota.md#se\u00E7\u00E3o>)") viram texto e marcadores de bloco ("^id" sozinho na linha)
+// somem j\u00E1 na leitura, porque alguns campos (ex.: obriga\u00E7\u00F5es dos deuses) n\u00E3o passam por cleanMd.
+const read = (rel) =>
+  readFileSync(join(ROOT, rel), 'utf8')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\[([^\]]+)\]\(<[^>]*>\)/g, '$1')
+    .replace(/\n\n\^[A-Za-z0-9-]+[ \t]*(?=\n|$)/g, '');
 const listMd = (relDir) =>
   readdirSync(join(ROOT, relDir))
     .filter((f) => f.endsWith('.md') && statSync(join(ROOT, relDir, f)).isFile())
