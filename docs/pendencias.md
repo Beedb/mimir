@@ -26,8 +26,8 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   (não há regra genérica confiável); "Iniciar combate" leva as criaturas sorteadas ao gerenciador.
 - Combate: "Anterior" volta o turno, mas não devolve rodadas já descontadas dos efeitos (use o histórico para
   desfazer). Daggerheart não tem rolagem de iniciativa: o padrão é ordem livre. Sem mapa/VTT.
-- Imagens: o corte é feito por números (% da imagem), sem recorte arrastando na prévia. Excluir uma imagem
-  mantém o arquivo guardado (para desfazer); arquivos órfãos só saem ao restaurar um backup sem eles.
+- Imagens: excluir uma imagem mantém o arquivo guardado (para desfazer); para liberar espaço use
+  Configurações → Armazenamento → Arquivos sem uso.
   "Onde é usada" cobre mapas e retratos. Retratos antigos (enviados antes da biblioteca) continuam como cópia
   própria até serem trocados pelo seletor.
 - Mapas: sem grade, tokens, névoa de guerra ou medição de distância (não é VTT). A "visão dos jogadores" é
@@ -39,9 +39,9 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
 - Regras de escolha na progressão (`choices`) ainda não são aplicadas automaticamente.
 - Daggerheart: adaptador só de estrutura (categorias por capítulo, tipos de conteúdo e campos do editor); sem
   fichas de personagem. Os rótulos dos campos ("Patamar", "Pontos de fadiga", "Limiares de dano"…) devem ser
-  conferidos com a edição em português usada. O script do Obsidian ainda não converte imagens nem lê os blocos
-  de estatísticas de adversários/ambientes para os campos estruturados (ficam no texto) — isso depende das notas
-  transcritas. Ferramentas do mestre usam "Adversário" e "Patamar" no lugar de "Ameaça" e "ND".
+  conferidos com a edição em português usada. O script do Obsidian converte as imagens de "0 - Sumario/Images" (WebP, até
+  1000 px) e lê as fichas de adversários/ambientes no formato do "Modelo de formatação (DeepSeek)" — a linha
+  `*Patamar N Tipo*` marca a ficha. Fichas escritas fora desse formato ficam só como texto. Ferramentas do mestre usam "Adversário" e "Patamar" no lugar de "Ameaça" e "ND".
 - Idioma: somente pt-BR.
 - Biblioteca Documental: sem OCR (por decisão do documento mestre); PDFs escaneados não têm texto pesquisável.
   Exportar "para PDF" usa a impressão do navegador (Imprimir → Salvar como PDF). DOCX/ODT são exibidos de forma

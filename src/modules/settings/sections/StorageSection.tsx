@@ -20,6 +20,7 @@ import {
   type ParsedBackup,
   type TableAnalysis,
 } from '@/core/import-export/backup';
+import { deleteOrphanFiles, findOrphanFiles } from '@/core/files/files';
 import { notify } from '@/core/notifications/notify';
 import { Badge, Button, Checkbox, Dialog, FileDrop, Select, uiStyles } from '@/shared/components/uiAll';
 import { formatBytes, formatDateTime } from '@/shared/utilities/ids';
@@ -170,6 +171,7 @@ export function StorageSection() {
         )}
       </div>
 
+      <OrphanFiles />
       <div className={s.group}>
         <h3>Backup</h3>
         <p className={uiStyles.muted}>Gere um arquivo para guardar ou transferir para outro dispositivo. Selecione o que incluir:</p>
@@ -367,5 +369,64 @@ function RestoreDialog({ data, onClose, safety }: { data: { parsed: ParsedBackup
         </tbody>
       </table>
     </Dialog>
+  );
+}
+
+/** Arquivos guardados que nenhum documento, imagem ou mapa usa mais. */
+function OrphanFiles() {
+  const confirm = useConfirm();
+  const [list, setList] = useState<Awaited<ReturnType<typeof findOrphanFiles>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const scan = async () => setList(await findOrphanFiles());
+  const total = (list ?? []).reduce((n, f) => n + f.size, 0);
+  const inHistory = (list ?? []).filter((f) => f.inHistory).length;
+  const clean = async () => {
+    if (!list?.length) return;
+    const ok = await confirm({
+      title: 'Limpar arquivos sem uso',
+      message: (
+        <p>
+          {list.length} arquivo(s), {formatBytes(total)}, serão apagados de vez.
+          {inHistory > 0 && ` ${inHistory} pertence(m) a itens excluídos que ainda podem ser restaurados pelo histórico — se restaurar, eles voltam sem a imagem/arquivo.`}{' '}
+          Faça um backup antes se tiver dúvida.
+        </p>
+      ),
+      confirmLabel: 'Apagar arquivos',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    const r = await deleteOrphanFiles(list.map((f) => f.id));
+    setBusy(false);
+    notify.success(`${r.count} arquivo(s) apagado(s), ${formatBytes(r.bytes)} liberados.`);
+    await scan();
+  };
+  return (
+    <div className={s.group}>
+      <h3>Arquivos sem uso</h3>
+      <p className={uiStyles.muted}>Arquivos guardados que nenhum documento, imagem ou mapa usa mais (por exemplo, de imagens excluídas).</p>
+      <div className={uiStyles.row}>
+        <Button size="sm" icon="search" disabled={busy} onClick={() => void scan()}>
+          Procurar
+        </Button>
+        {list && list.length > 0 && (
+          <Button size="sm" variant="danger" icon="trash" disabled={busy} onClick={() => void clean()}>
+            Apagar {list.length} ({formatBytes(total)})
+          </Button>
+        )}
+      </div>
+      {list && !list.length && <p className={uiStyles.muted}>Nenhum arquivo sem uso.</p>}
+      {list && list.length > 0 && (
+        <ul className={uiStyles.muted}>
+          {list.slice(0, 20).map((f) => (
+            <li key={f.id}>
+              {f.name} · {formatBytes(f.size)}
+              {f.inHistory ? ' · restaurável pelo histórico' : ''}
+            </li>
+          ))}
+          {list.length > 20 && <li>… e mais {list.length - 20}</li>}
+        </ul>
+      )}
+    </div>
   );
 }

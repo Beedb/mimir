@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
 import { freshDb } from '../helpers';
+import { getDb } from '@/core/database/db';
 import { clampCrop, fit, normalizeFolder, normalizeTags, outputRect, rotateBy, rotatedSize } from '@/core/images/geometry';
 import { addImage, deleteImage, duplicateGroups, folderTree, imageUsages, listImages, type ImageProbe } from '@/core/images/repository';
 import { newCharacter, saveCharacter } from '@/core/characters/repository';
+import { deleteOrphanFiles, findOrphanFiles } from '@/core/files/files';
 import { getMap, mapBacklinks, newLayer, newMap, newMarker, removeLayer, removeMarker, saveMap, visibleMarkers } from '@/core/maps/repository';
 
 const probe: ImageProbe = async () => ({ width: 400, height: 200, thumb: 'data:image/png;base64,' });
@@ -50,8 +52,16 @@ describe('biblioteca de imagens', () => {
       ['mapa', m.id],
       ['personagem', ch.id],
     ]);
+    expect(await findOrphanFiles()).toEqual([]);
     await deleteImage(r.image);
     expect(await listImages()).toHaveLength(0);
+    // O mapa ainda usa o arquivo; sem o mapa, ele fica órfão (mas restaurável pelo histórico).
+    expect(await findOrphanFiles()).toEqual([]);
+    await getDb().maps.delete(m.id);
+    const orphans = await findOrphanFiles();
+    expect(orphans.map((o) => [o.id, o.inHistory])).toEqual([[r.image.fileId, true]]);
+    expect((await deleteOrphanFiles(orphans.map((o) => o.id))).count).toBe(1);
+    expect(await getDb().files.count()).toBe(0);
   });
 });
 

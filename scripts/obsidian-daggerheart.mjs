@@ -16,7 +16,8 @@
  * publique junto com o app.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
+import { parseStatblock } from './lib/daggerheart-statblock.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -56,6 +57,50 @@ function truncate(s, n) {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), n - 20))}…`;
 }
 
+// Imagens da pasta "0 - Sumario/Images", reduzidas (WebP, até 1000 px) pelo navegador do Playwright.
+const IMAGE_DATA = {};
+const MAX_TEXT = 200_000;
+async function convertImages(avisos) {
+  const dir = join(ROOT, '0 - Sumario/Images');
+  if (!existsSync(dir)) return;
+  let chromium;
+  try {
+    ({ chromium } = await import('@playwright/test'));
+  } catch {
+    avisos.push('Playwright indisponível: imagens não incluídas.');
+    return;
+  }
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  for (const f of readdirSync(dir)) {
+    const ext = extname(f).toLowerCase().slice(1);
+    if (!['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) continue;
+    const src = `data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${readFileSync(join(dir, f)).toString('base64')}`;
+    IMAGE_DATA[f] = await page.evaluate(
+      async ({ src, maxW }) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const scale = Math.min(1, maxW / img.naturalWidth);
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * scale);
+        c.height = Math.round(img.naturalHeight * scale);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/webp', 0.82);
+      },
+      { src, maxW: 1000 },
+    );
+  }
+  await browser.close();
+}
+
+const missingImages = new Set();
+const preAvisos = [];
+await convertImages(preAvisos);
+
 /** Converte particularidades do Obsidian para Markdown comum. */
 function cleanMd(text) {
   let t = text;
@@ -64,7 +109,14 @@ function cleanMd(text) {
     const title = (isType ? rest : `${inner.trim()}${rest ? ` ${rest}` : ''}`).trim();
     return title ? `${q}**${title}**\n${q.trimEnd()}` : q.trimEnd();
   });
-  t = t.replace(/!\[\[[^\]]+\]\]/g, ''); // imagens embutidas: ainda não convertidas
+  t = t.replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (_, name) => {
+    const data = IMAGE_DATA[name.trim()];
+    if (!data) {
+      if (/\.(png|jpe?g|webp|gif)$/i.test(name)) missingImages.add(name.trim());
+      return '';
+    }
+    return `![${basename(name.trim(), extname(name.trim()))}](${data})`;
+  });
   t = t.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2');
   t = t.replace(/\[\[([^\]]+)\]\]/g, (_, a) => (a.includes('#') ? a.split('#').pop() : a));
   t = t.replace(/\[([^\]]+)\]\(<[^>]*>\)/g, '$1');
@@ -129,6 +181,10 @@ function summaryOf(text) {
 }
 /** Campos estruturados lidos das linhas "- **Rótulo:** valor" (ficha de classe). */
 function fieldsFor(type, md) {
+  if (type === 'adversario' || type === 'ambiente') {
+    const sb = parseStatblock(md);
+    return sb && Object.keys(sb.fields).length ? { fields: sb.fields } : undefined;
+  }
   if (type !== 'classe') return undefined;
   const get = (label) => md.match(new RegExp(`^-\\s+\\*\\*${label}:\\*\\*\\s*(.+)$`, 'mi'))?.[1].trim();
   const fields = {};
@@ -247,7 +303,7 @@ function titleChapter(s) {
 const entries = [];
 const usedIds = new Set();
 const orderBy = new Map();
-const avisos = [];
+const avisos = [...preAvisos];
 const seenFiles = new Set();
 
 function addEntry(e) {
@@ -258,6 +314,24 @@ function addEntry(e) {
     id = `${id}-${k}`;
   }
   usedIds.add(id);
+  // Imagem que deixaria a seção acima do limite de texto vai para a imagem do assunto.
+  let image;
+  const fitImages = (secs) =>
+    secs.map((s) => {
+      let content = s.content;
+      if (content && content.length > MAX_TEXT) {
+        content = content.replace(/!\[([^\]]*)\]\((data:image\/[^)]+)\)/g, (all, alt, data) => {
+          if (!image && data.length < 3_000_000) {
+            image = data;
+            return `_(Imagem “${alt}” no topo do assunto.)_`;
+          }
+          avisos.push(`imagem "${alt}" grande demais para "${e.title}"`);
+          return '';
+        });
+      }
+      return { ...s, ...(content !== undefined ? { content } : {}), ...(s.sections ? { sections: fitImages(s.sections) } : {}) };
+    });
+  e.sections = fitImages(e.sections ?? []);
   const order = (orderBy.get(e.category) ?? 0) + 1;
   orderBy.set(e.category, order);
   entries.push({
@@ -266,6 +340,7 @@ function addEntry(e) {
     title: e.title.replace(/\*\*|__/g, '').trim().slice(0, 300),
     category: e.category,
     ...(e.summary ? { summary: e.summary } : {}),
+    ...(image ? { image } : {}),
     sections: e.sections ?? [],
     ...(e.mechanics ? { mechanics: e.mechanics } : {}),
     references: [{ source: SOURCE, ...(e.chapter ? { chapter: e.chapter.slice(0, 200) } : {}), ...(e.page ? { page: e.page } : {}) }],
@@ -288,8 +363,35 @@ function entryFromNode(node, base) {
   return true;
 }
 
+/** Fichas (adversário/ambiente): todo título cujo texto começa com "*Patamar N …*" vira um assunto tipado. */
+function statblocks(tree, base) {
+  const found = new Set();
+  const walk = (n) => {
+    for (const c of n.children) {
+      const sb = parseStatblock(c.lines.join('\n'));
+      if (sb) {
+        found.add(c);
+        entryFromNode(c, { ...base, type: sb.kind, category: sb.kind === 'ambiente' ? 'ambientes' : 'adversarios', title: c.title });
+      } else walk(c);
+    }
+  };
+  walk(tree);
+  const prune = (n) => ({ ...n, children: n.children.filter((c) => !found.has(c)).map(prune) });
+  return { count: found.size, rest: prune(tree) };
+}
+
 /** Nota inteira: um assunto por título de nível 1 (ou um só, se não houver). */
 function wholeNote(rel, base, tree = parseHeadings(read(rel))) {
+  if (base.category === 'adversarios' || base.category === 'ambientes' || base.category === 'adversarios-ambientes') {
+    const { count, rest } = statblocks(tree, base);
+    if (count) {
+      const hasRest = rest.lines.join('').trim() || rest.children.some((c) => nodeFullMd(c).trim());
+      return count + (hasRest ? wholeNoteRaw(rel, base, rest) : 0);
+    }
+  }
+  return wholeNoteRaw(rel, base, tree);
+}
+function wholeNoteRaw(rel, base, tree) {
   const h1 = tree.children.filter((c) => c.level === 1);
   if (!h1.length) return entryFromNode({ ...tree, title: base.title ?? basename(rel, '.md') }, base) ? 1 : 0;
   if (tree.lines.join('').trim()) h1[0].lines.unshift(...tree.lines);
@@ -379,7 +481,7 @@ const porTipo = {};
 for (const e of entries) porTipo[e.type] = (porTipo[e.type] ?? 0) + 1;
 console.log(
   JSON.stringify(
-    { arquivo: OUT, versao: VERSION, links: links.length, notasNoSumario: byFile.size, assuntos: entries.length, porTipo, pendentes: avisos.length, avisos: avisos.slice(0, 200) },
+    { arquivo: OUT, versao: VERSION, imagens: Object.keys(IMAGE_DATA).length, imagensAusentes: [...missingImages], links: links.length, notasNoSumario: byFile.size, assuntos: entries.length, porTipo, pendentes: avisos.length, avisos: avisos.slice(0, 200) },
     null,
     1,
   ),

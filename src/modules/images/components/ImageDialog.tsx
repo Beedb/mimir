@@ -3,14 +3,14 @@
  * corte), onde é usada, duplicatas, downloads e exclusão.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useConfirm } from '@/app/providers/ConfirmProvider';
 import { downloadBlob } from '@/core/import-export/backup';
 import { clampCrop, rotateBy } from '@/core/images/geometry';
 import { deleteImage, findByHash, getImage, getImageBlob, imageUsages, saveImage } from '@/core/images/repository';
 import { exportEdited, makeThumb, renderEdited } from '@/core/images/render';
-import { NO_EDIT, type ImageEdit, type ImageRecord } from '@/core/images/types';
+import { NO_EDIT, type ImageCrop, type ImageEdit, type ImageRecord } from '@/core/images/types';
 import { notify } from '@/core/notifications/notify';
 import { Badge, Button, Checkbox, Dialog, Field, TextArea, TextInput } from '@/shared/components/uiAll';
 import { formatBytes } from '../hooks';
@@ -30,6 +30,53 @@ export function ImageDialog({ id, onClose }: { id: string; onClose: () => void }
 }
 
 const pct = (n: number) => String(Math.round(n * 100));
+const FULL = { x: '0', y: '0', w: '100', h: '100' };
+
+/**
+ * Prévia com moldura de corte: arrastar fora da moldura desenha uma nova;
+ * arrastar dentro dela a move. Valores em frações (0–1).
+ */
+function CropArea({ src, alt, crop, onChange }: { src: string; alt: string; crop: ImageCrop | null; onChange: (c: ImageCrop) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ mode: 'novo' | 'mover'; sx: number; sy: number; start: ImageCrop } | null>(null);
+  const c = crop ?? { x: 0, y: 0, w: 1, h: 1 };
+  const at = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+  };
+  return (
+    <div
+      ref={box}
+      className={s.cropArea}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        const p = at(e);
+        const inside = crop && p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.h;
+        drag.current = { mode: inside ? 'mover' : 'novo', sx: p.x, sy: p.y, start: c };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const p = at(e);
+        if (d.mode === 'mover') {
+          const x = Math.min(1 - d.start.w, Math.max(0, d.start.x + p.x - d.sx));
+          const y = Math.min(1 - d.start.h, Math.max(0, d.start.y + p.y - d.sy));
+          onChange({ ...d.start, x, y });
+        } else {
+          const w = Math.abs(p.x - d.sx);
+          const h = Math.abs(p.y - d.sy);
+          if (w < 0.02 || h < 0.02) return;
+          onChange({ x: Math.min(p.x, d.sx), y: Math.min(p.y, d.sy), w, h });
+        }
+      }}
+      onPointerUp={() => (drag.current = null)}
+    >
+      <img className={s.previewImg} src={src} alt={alt} draggable={false} />
+      {crop && <div className={s.cropBox} style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` }} aria-hidden="true" />}
+    </div>
+  );
+}
 
 function Detail({ image, onClose }: { image: ImageRecord; onClose: () => void }) {
   const confirm = useConfirm();
@@ -51,16 +98,18 @@ function Detail({ image, onClose }: { image: ImageRecord; onClose: () => void })
 
   const effective: ImageEdit = { ...edit, crop: clampCrop({ x: Number(crop.x) / 100, y: Number(crop.y) / 100, w: Number(crop.w) / 100, h: Number(crop.h) / 100 }) };
   const editKey = JSON.stringify(effective);
+  // A prévia mostra a imagem girada/espelhada inteira; o corte aparece como moldura arrastável.
+  const baseKey = JSON.stringify({ ...effective, crop: null });
   useEffect(() => {
     let alive = true;
     getImageBlob(image)
-      .then((b) => renderEdited(b, JSON.parse(editKey) as ImageEdit, 1200))
+      .then((b) => renderEdited(b, JSON.parse(baseKey) as ImageEdit, 1200))
       .then((c) => alive && setPreview(c.toDataURL('image/png')))
       .catch(() => alive && setPreview(''));
     return () => {
       alive = false;
     };
-  }, [image, editKey]);
+  }, [image, baseKey]);
 
   const editChanged = editKey !== JSON.stringify(image.edit);
   const save = async () => {
@@ -109,12 +158,27 @@ function Detail({ image, onClose }: { image: ImageRecord; onClose: () => void })
     >
       <div className={s.detail}>
         <div className={s.preview}>
-          {preview ? <img className={s.previewImg} src={preview} alt={`Prévia de ${image.name}`} /> : <p className={s.muted}>Carregando prévia…</p>}
+          {preview ? (
+            <CropArea
+              src={preview}
+              alt={`Prévia de ${image.name}`}
+              crop={effective.crop}
+              onChange={(c) => setCrop({ x: pct(c.x), y: pct(c.y), w: pct(c.w), h: pct(c.h) })}
+            />
+          ) : (
+            <p className={s.muted}>Carregando prévia…</p>
+          )}
           <div className={s.actions}>
-            <Button size="sm" icon="rotate" onClick={() => setEdit((e) => ({ ...e, rotate: rotateBy(e.rotate, -90), crop: null }))}>
+            <Button size="sm" icon="rotate" onClick={() => {
+                setEdit((e) => ({ ...e, rotate: rotateBy(e.rotate, -90), crop: null }));
+                setCrop(FULL);
+              }}>
               Girar à esquerda
             </Button>
-            <Button size="sm" icon="rotate" onClick={() => setEdit((e) => ({ ...e, rotate: rotateBy(e.rotate, 90), crop: null }))}>
+            <Button size="sm" icon="rotate" onClick={() => {
+                setEdit((e) => ({ ...e, rotate: rotateBy(e.rotate, 90), crop: null }));
+                setCrop(FULL);
+              }}>
               Girar à direita
             </Button>
             <Button size="sm" onClick={() => setEdit((e) => ({ ...e, flipH: !e.flipH }))} aria-pressed={edit.flipH}>
@@ -126,14 +190,14 @@ function Detail({ image, onClose }: { image: ImageRecord; onClose: () => void })
               icon="refresh"
               onClick={() => {
                 setEdit(NO_EDIT);
-                setCrop({ x: '0', y: '0', w: '100', h: '100' });
+                setCrop(FULL);
               }}
             >
               Original
             </Button>
           </div>
           <fieldset className={s.cropGrid} style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className={s.muted}>Corte (% da imagem girada)</legend>
+            <legend className={s.muted}>Corte (% da imagem girada) — ou arraste na prévia</legend>
             {(['x', 'y', 'w', 'h'] as const).map((k) => (
               <Field key={k} label={{ x: 'Esquerda', y: 'Topo', w: 'Largura', h: 'Altura' }[k]} htmlFor={`crop-${k}`}>
                 <TextInput id={`crop-${k}`} type="number" min={k === 'w' || k === 'h' ? 1 : 0} max={100} value={crop[k]} onChange={(e) => setCrop((c) => ({ ...c, [k]: e.target.value }))} />

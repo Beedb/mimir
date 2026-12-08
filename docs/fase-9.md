@@ -1,4 +1,8 @@
-# Fase 9 — proposta (aguardando escolha)
+# Fase 9
+
+Ordem escolhida: **D → A → B**. Status: D concluída.
+
+## Proposta original
 
 As fases 1 a 8 do plano original estão concluídas. Esta proposta reúne o que ficou registrado como lacuna em
 `pendencias.md` e o que o uso real da mesa pede. **Nada aqui foi implementado** — falta escolher o escopo.

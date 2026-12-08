@@ -47,3 +47,49 @@ export function readFileAsDataUrl(file: Blob): Promise<string> {
     r.readAsDataURL(file);
   });
 }
+
+// ---------- Arquivos órfãos ----------
+
+export interface OrphanFile {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  createdAt: string;
+  /** Algum registro excluído no histórico aponta para ele (desfazer a exclusão o usaria). */
+  inHistory: boolean;
+}
+
+/** Arquivos que nenhum documento, imagem ou mapa usa mais. */
+export async function findOrphanFiles(): Promise<OrphanFile[]> {
+  const db = getDb();
+  const used = new Set<string>();
+  for (const v of await db.documentVersions.toArray()) used.add(v.fileId);
+  for (const t of ['images', 'maps'] as const) for (const r of (await db.table(t).toArray()) as { fileId?: string }[]) if (r.fileId) used.add(r.fileId);
+  const historyRefs = new Set<string>();
+  await db.history.each((h) => {
+    const b = h.before as { fileId?: unknown } | null | undefined;
+    if (b && typeof b.fileId === 'string') historyRefs.add(b.fileId);
+  });
+  const out: OrphanFile[] = [];
+  await db.files.each((f) => {
+    if (!used.has(f.id)) out.push({ id: f.id, name: f.name, type: f.type, size: f.size, createdAt: f.createdAt, inHistory: historyRefs.has(f.id) });
+  });
+  return out.sort((a, b) => b.size - a.size);
+}
+
+/** Apaga os arquivos indicados se ainda estiverem órfãos; devolve quantos e quantos bytes. */
+export async function deleteOrphanFiles(ids: string[]): Promise<{ count: number; bytes: number }> {
+  const orphans = new Map((await findOrphanFiles()).map((o) => [o.id, o]));
+  const db = getDb();
+  let count = 0;
+  let bytes = 0;
+  for (const id of ids) {
+    const o = orphans.get(id);
+    if (!o) continue;
+    await db.files.delete(id);
+    count++;
+    bytes += o.size;
+  }
+  return { count, bytes };
+}
