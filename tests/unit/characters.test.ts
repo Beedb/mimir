@@ -247,3 +247,31 @@ describe('progressão do Tormenta20 (dados fictícios)', () => {
     expect(sheet.issues.find((i) => i.id === 'pre-requisito:g')?.message).toContain('For 4; Base Teste');
   });
 });
+
+describe('efeitos de poderes (dados fictícios)', () => {
+  it('aplica modificadores do poder, com condição e escala por poderes da Tormenta', () => {
+    const ref = (id: string) => {
+      const rc = findContent(rules, `teste-fichas:${id}`)!;
+      return { id, uid: rc.uid, name: rc.title };
+    };
+    const base = support.computeSheet(build(), rules);
+    const one = support.computeSheet(build({ abilities: [ref('casca-teste')] }), rules);
+    expect(one.derived.values.defesa).toBe(base.derived.values.defesa! + 1);
+    expect(one.skills.find((s) => s.id === 'briga')!.total).toBe(base.skills.find((s) => s.id === 'briga')!.total);
+    const three = support.computeSheet(build({ abilities: [ref('casca-teste'), ref('espinho-teste'), ref('olho-teste')] }), rules);
+    expect(three.derived.values.defesa).toBe(base.derived.values.defesa! + 2);
+  });
+
+  it('a tabela de efeitos só usa alvos conhecidos', async () => {
+    // @ts-expect-error módulo .mjs de script, sem tipos
+    const { EFEITOS } = await import('../../scripts/lib/t20-efeitos.mjs');
+    const skills = new Set(['acrobacia', 'adestramento', 'atletismo', 'atuacao', 'cavalgar', 'conhecimento', 'cura', 'diplomacia', 'enganacao', 'fortitude', 'furtividade', 'guerra', 'iniciativa', 'intimidacao', 'intuicao', 'investigacao', 'jogatina', 'ladinagem', 'luta', 'misticismo', 'nobreza', 'oficio', 'percepcao', 'pilotagem', 'pontaria', 'reflexos', 'religiao', 'sobrevivencia', 'vontade']);
+    const derived = new Set(tormenta20.derivedKeys.map((k) => k.key));
+    for (const mods of Object.values(EFEITOS) as { target: string; value: string }[][]) {
+      for (const m of mods) {
+        const ok = m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target);
+        expect(ok, m.target).toBe(true);
+      }
+    }
+  });
+});

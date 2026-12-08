@@ -31,6 +31,7 @@ export function characterTestPackage(): PackageInput {
       { id: 'pericias', name: 'Perícias', order: 5 },
       { id: 'equipamento', name: 'Equipamento', order: 6 },
       { id: 'magia', name: 'Magia', order: 7 },
+      { id: 'poderes-tormenta', name: 'Poderes de Teste', order: 8 },
     ],
     entries: [
       {
@@ -112,6 +113,16 @@ export function characterTestPackage(): PackageInput {
       },
       { id: 'golpe-teste', type: 'poder', title: 'Golpe Teste', category: 'magia', sections: [], mechanics: { fields: { preRequisitos: 'For 4, Base Teste' } } },
       { id: 'base-teste', type: 'poder', title: 'Base Teste', category: 'magia', sections: [] },
+      {
+        id: 'casca-teste',
+        type: 'poder',
+        title: 'Casca Teste',
+        category: 'poderes-tormenta',
+        sections: [],
+        mechanics: { modifiers: [{ target: 'defesa', op: 'add', value: '1 + floor((poderes.tormenta - 1) / 2)' }, { target: 'pericias.briga', op: 'add', value: '2', condition: 'equipamento.armaduraPesada' }] },
+      },
+      { id: 'espinho-teste', type: 'poder', title: 'Espinho Teste', category: 'poderes-tormenta', sections: [] },
+      { id: 'olho-teste', type: 'poder', title: 'Olho Teste', category: 'poderes-tormenta', sections: [] },
     ],
     rules: {
       formulas: {

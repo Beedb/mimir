@@ -316,6 +316,8 @@ function computeT20Sheet(
     classe: { pvIniciais, pvSubsequentes, pmTotal },
     raca: { deslocamento: Number(raceFields.deslocamento) || 0 },
     equipamento: { armadura, escudo, armaduraPesada, penalidade },
+    // Quantidade de poderes por categoria do pacote (ex.: poderes da Tormenta escalam com isso).
+    poderes: { tormenta: c.abilities.filter((a) => a.uid && findContent(rules, a.uid)?.data.category === 'poderes-tormenta').length },
   };
 
   // Modificadores: assuntos do personagem + personalizados.
