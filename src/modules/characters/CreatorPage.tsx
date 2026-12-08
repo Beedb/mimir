@@ -2,7 +2,9 @@
  * Criador de personagem passo a passo. Cada etapa usa os assuntos e tabelas do
  * pacote do sistema; nada fica bloqueado — problemas aparecem como avisos.
  */
-import { useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useMemo, useState } from 'react';
+import { getDb } from '@/core/database/db';
 import { useNavigate } from 'react-router-dom';
 import { newCharacter, saveCharacter } from '@/core/characters/repository';
 import { contentsOfType, findContent } from '@/core/characters/systemRules';
@@ -17,6 +19,7 @@ import { ContentList, ContentPickerDialog } from './components/ContentPicker';
 import { abilityFromContent, customItem, findByTitle, itemFromContent, refOf } from './helpers';
 import { signed, useComputedSheet, useSystemRules } from './useCharacterData';
 import { IssueList } from './components/IssueList';
+import { DhCreatorPage } from './DhCreatorPage';
 import s from './characters.module.css';
 
 const STEPS = [
@@ -44,6 +47,16 @@ export function CreatorPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
+  // Começa pelo primeiro sistema que tem pacote ativo (enquanto nada foi preenchido).
+  const activeSystems = useLiveQuery(async () => (await getDb().packages.toArray()).filter((p) => p.enabled).map((p) => p.system));
+  const [autoPicked, setAutoPicked] = useState(false);
+  useEffect(() => {
+    if (autoPicked || !activeSystems) return;
+    setAutoPicked(true);
+    if (draft.name || activeSystems.includes(draft.system)) return;
+    const first = systems.find((x) => activeSystems.includes(x.id));
+    if (first) setDraft(newCharacter(first.id));
+  }, [activeSystems, autoPicked, draft.name, draft.system, systems]);
 
   const adapter = resolveSystem(draft.system);
   const support = adapter.character;
@@ -62,6 +75,21 @@ export function CreatorPage() {
   };
 
   const preview = useComputedSheet(draft as CharacterRecord, rules);
+
+  const systemPicker = (
+    <Field label="Sistema" htmlFor="c-sys">
+      <Select id="c-sys" value={draft.system} onChange={(e) => setDraft(newCharacter(e.target.value, { name: draft.name, player: draft.player, concept: draft.concept }))}>
+        {systems.map((x) => (
+          <option key={x.id} value={x.id}>
+            {x.name}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+  if (support?.creator === 'daggerheart' && rules) {
+    return <DhCreatorPage key={draft.system} draft={draft} setDraft={setDraft} rules={rules} adapter={adapter} systemPicker={systemPicker} />;
+  }
 
   if (!systems.length) {
     return (
@@ -142,15 +170,7 @@ export function CreatorPage() {
 
         {current.id === 'conceito' && (
           <div className={s.formGrid}>
-            <Field label="Sistema" htmlFor="c-sys">
-              <Select id="c-sys" value={draft.system} onChange={(e) => setDraft(newCharacter(e.target.value, { name: draft.name, player: draft.player, concept: draft.concept }))}>
-                {systems.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            {systemPicker}
             <Field label="Nome do personagem" htmlFor="c-name">
               <TextInput id="c-name" value={draft.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" />
             </Field>

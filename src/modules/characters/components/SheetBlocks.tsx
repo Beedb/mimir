@@ -38,6 +38,7 @@ function NameLink({ system, uid, children }: { system: string; uid?: string; chi
 // ---------- Identidade ----------
 
 export function IdentityBlock({ c, sheet, update, adapter }: BlockProps) {
+  const labels = adapter.character?.labels ?? {};
   const [milestone, setMilestone] = useState('');
   const [picking, setPicking] = useState(false);
   return (
@@ -62,7 +63,7 @@ export function IdentityBlock({ c, sheet, update, adapter }: BlockProps) {
           <CommitInput value={c.player ?? ''} onCommit={(v) => update({ player: v }, 'Jogador alterado')} />
         </label>
         <div className={s.inlineField}>
-          <span>Raça</span>
+          <span>{labels.race ?? 'Raça'}</span>
           <strong>
             <NameLink system={c.system} uid={c.race?.uid}>
               {c.race?.name ?? '—'}
@@ -85,22 +86,34 @@ export function IdentityBlock({ c, sheet, update, adapter }: BlockProps) {
               : '—'}
           </strong>
         </div>
+        {labels.subclass && (
+          <div className={s.inlineField}>
+            <span>{labels.subclass}</span>
+            <strong>
+              <NameLink system={c.system} uid={c.subclass?.uid}>
+                {c.subclass?.name ?? '—'}
+              </NameLink>
+            </strong>
+          </div>
+        )}
         <div className={s.inlineField}>
-          <span>Origem</span>
+          <span>{labels.origin ?? 'Origem'}</span>
           <strong>
             <NameLink system={c.system} uid={c.origin?.uid}>
               {c.origin?.name ?? '—'}
             </NameLink>
           </strong>
         </div>
-        <div className={s.inlineField}>
-          <span>Divindade</span>
-          <strong>
-            <NameLink system={c.system} uid={c.deity?.uid}>
-              {c.deity?.name ?? '—'}
-            </NameLink>
-          </strong>
-        </div>
+        {labels.deity !== null && (
+          <div className={s.inlineField}>
+            <span>{labels.deity ?? 'Divindade'}</span>
+            <strong>
+              <NameLink system={c.system} uid={c.deity?.uid}>
+                {c.deity?.name ?? '—'}
+              </NameLink>
+            </strong>
+          </div>
+        )}
         <div className={s.inlineField}>
           <span>Nível</span>
           <strong>{c.level}</strong>
@@ -158,14 +171,15 @@ export function IdentityBlock({ c, sheet, update, adapter }: BlockProps) {
 
 // ---------- Atributos ----------
 
-export function AttributesBlock({ sheet, roll, update, c }: BlockProps) {
+export function AttributesBlock({ sheet, roll, update, c, adapter }: BlockProps) {
+  const dice = adapter.character?.testDice ?? '1d20';
   const [editing, setEditing] = useState(false);
   return (
     <>
       <div className={s.attrGrid}>
         {sheet.attributes.map((a) => (
           <div key={a.id} className={s.attr}>
-            <button type="button" className={s.attrBtn} onClick={() => roll(`1d20 + ${a.total}`, `Teste de ${a.label}`)} title={`Rolar ${a.label}`}>
+            <button type="button" className={s.attrBtn} onClick={() => roll(`${dice} + ${a.total}`, `Teste de ${a.label}`)} title={`Rolar ${a.label}`}>
               <span className={s.statLabel}>{a.abbr}</span>
               <span className={s.attrValue}>{signed(a.total)}</span>
             </button>
@@ -299,7 +313,7 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
                   {a.range && <span className={uiStyles.muted}> ({a.range})</span>}
                 </td>
                 <td>
-                  <Button size="sm" icon="dice" onClick={() => roll(`1d20 + ${a.attack}`, `Ataque com ${a.name}`)}>
+                  <Button size="sm" icon="dice" onClick={() => roll(`${adapter.character?.testDice ?? '1d20'} + ${a.attack}`, `Ataque com ${a.name}`)}>
                     {signed(a.attack)}
                   </Button>
                 </td>
@@ -673,6 +687,55 @@ export function NotesBlock({ c, update }: BlockProps) {
   return <CommitTextArea rows={8} aria-label="Anotações" value={c.notes} onCommit={(v) => update({ notes: v }, 'Anotações editadas')} />;
 }
 
+// ---------- Experiências ----------
+
+export function ExperiencesBlock({ c, rules, roll, adapter, update }: BlockProps) {
+  const [name, setName] = useState('');
+  const list = c.experiences ?? [];
+  const start = Number(rules.formulas.experienciaValor);
+  const dice = adapter.character?.testDice ?? '1d20';
+  const save = (next: typeof list, summary: string) => update({ experiences: next }, summary);
+  return (
+    <div className={s.experiences}>
+      {list.length === 0 && <p className={uiStyles.muted}>Nenhuma Experiência registrada.</p>}
+      <ul className={s.expList}>
+        {list.map((x) => (
+          <li key={x.id} className={s.expItem}>
+            <CommitInput aria-label="Experiência" value={x.name} onCommit={(v) => save(list.map((y) => (y.id === x.id ? { ...y, name: v } : y)), `Experiência renomeada: ${v}`)} />
+            <CommitInput
+              numeric
+              aria-label={`Modificador de ${x.name}`}
+              className={s.numInput}
+              value={x.value}
+              onCommit={(v) => save(list.map((y) => (y.id === x.id ? { ...y, value: Number(v) || 0 } : y)), `${x.name}: ${signed(Number(v) || 0)}`)}
+            />
+            <Button size="sm" variant="ghost" icon="dice" iconOnly onClick={() => roll(`${dice} + ${x.value}`, `Experiência: ${x.name}`)}>
+              Rolar com {x.name}
+            </Button>
+            <Button size="sm" variant="ghost" icon="x" iconOnly onClick={() => save(list.filter((y) => y.id !== x.id), `Experiência removida: ${x.name}`)}>
+              Remover {x.name}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <form
+        className={uiStyles.row}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          void save([...list, { id: createId(), name: name.trim(), value: Number.isFinite(start) ? start : 0 }], `Nova Experiência: ${name.trim()}`);
+          setName('');
+        }}
+      >
+        <TextInput aria-label="Nova Experiência" placeholder="Nova Experiência" value={name} onChange={(e) => setName(e.target.value)} />
+        <Button type="submit" size="sm" icon="plus">
+          Adicionar
+        </Button>
+      </form>
+    </div>
+  );
+}
+
 export const BLOCK_COMPONENTS: Record<string, (p: BlockProps) => ReactNode> = {
   identity: IdentityBlock,
   attributes: AttributesBlock,
@@ -683,4 +746,5 @@ export const BLOCK_COMPONENTS: Record<string, (p: BlockProps) => ReactNode> = {
   spells: SpellsBlock,
   story: StoryBlock,
   notes: NotesBlock,
+  experiences: ExperiencesBlock,
 };

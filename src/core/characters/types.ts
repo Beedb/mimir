@@ -111,7 +111,11 @@ export interface CharacterRecord extends BaseRecord {
   race?: ContentRef;
   origin?: ContentRef;
   deity?: ContentRef;
+  /** Subclasse (sistemas que a usam, como Daggerheart). */
+  subclass?: ContentRef;
   classes: ClassLevel[];
+  /** Experiências (Daggerheart): frase livre com modificador. */
+  experiences?: { id: string; name: string; value: number }[];
 
   /** Valores definidos na criação (pontos, rolagem ou livre). */
   baseAttributes: Record<string, number>;

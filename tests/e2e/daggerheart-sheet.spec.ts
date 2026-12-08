@@ -1,0 +1,43 @@
+import { expect, test } from '@playwright/test';
+import { daggerheartTestPackage } from '../fixtures/daggerheart-package';
+
+test('cria um personagem de Daggerheart com pacote fictício', async ({ page }) => {
+  await page.goto('./#/pacotes');
+  await page.getByRole('button', { name: 'Importar', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'teste-dh.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(daggerheartTestPackage())) });
+  await dialog.getByRole('button', { name: 'Instalar pacote' }).click();
+  await expect(page.getByRole('heading', { name: 'Pacote de Teste DH', level: 1 })).toBeVisible();
+
+  await page.goto('./#/personagens/novo');
+  await expect(page.getByText('Novo personagem • Daggerheart')).toBeVisible();
+  await page.getByLabel('Nome do personagem').fill('Vigia Teste');
+  await page.getByRole('button', { name: /Próximo: Classe/ }).click();
+  await page.getByRole('option', { name: /Vigia de Teste/ }).click();
+  await page.getByLabel('Subclasse').selectOption('Atalaia');
+  await page.getByRole('button', { name: /Próximo: Ancestralidade/ }).click();
+  await page.getByRole('option', { name: /Povo de Ensaio/ }).click();
+  await page.getByRole('button', { name: /Próximo: Comunidade/ }).click();
+  await page.getByRole('option', { name: /Vila de Ensaio/ }).click();
+  await page.getByRole('button', { name: /Próximo: Atributos/ }).click();
+  await page.getByLabel('Agilidade').selectOption('1');
+  await page.getByLabel('Instinto').selectOption('1');
+  await page.getByLabel('Conhecimento').selectOption('-1');
+  await page.getByRole('button', { name: /Próximo: Equipamento/ }).click();
+  await page.getByLabel('Arma principal (1º patamar)').selectOption({ label: 'Cajado de ensaio — Instinto, d6+1 mág, Duas mãos' });
+  await page.getByLabel('Armadura (1º patamar)').selectOption({ index: 1 });
+  await page.getByRole('button', { name: /Próximo: Experiências/ }).click();
+  await page.getByLabel('Experiência 1').fill('Sentinela');
+  await page.getByRole('button', { name: '9 Revisão' }).click();
+  await expect(page.getByText('Nenhum problema encontrado.')).toBeVisible();
+  await page.getByRole('button', { name: 'Criar personagem' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Vigia Teste' })).toBeVisible();
+  await expect(page.getByLabel('Pontos de Vida: 4 de 4')).toBeVisible();
+  await expect(page.getByLabel('Esperança: 1 de 4')).toBeVisible();
+  await expect(page.getByLabel('Pontos de Armadura: 2 de 2')).toBeVisible();
+  await expect(page.getByText('Atalaia')).toBeVisible();
+  await expect(page.getByLabel('Experiência', { exact: true })).toHaveValue('Sentinela');
+  await page.getByTitle('Rolar Instinto').click();
+  await expect(page.getByRole('complementary', { name: 'Rolagens' }).getByText('Teste de Instinto')).toBeVisible();
+});

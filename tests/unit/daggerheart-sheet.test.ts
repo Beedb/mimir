@@ -1,0 +1,115 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import type { SystemRules } from '@/core/characters/systemRules';
+import type { CharacterRecord } from '@/core/characters/types';
+import { newCharacter } from '@/core/characters/repository';
+import type { ResolvedContent } from '@/core/packages/repository';
+import { attributeArray, computeDhSheet, subclassesOf } from '@/systems/daggerheart/character';
+import { abilityBonus, dhEquipment, itemFromEquipment, parseMarkdownTable } from '@/systems/daggerheart/equipment';
+
+// Dados fictícios: as fórmulas têm o mesmo formato das do pacote, com números de teste.
+const content = (id: string, type: string, title: string, extra: Partial<ResolvedContent['data']> = {}): ResolvedContent =>
+  ({ uid: `teste:${id}`, entryId: id, type, title, packageId: 'teste', data: { id, type, title, category: 'x', sections: [], ...extra } }) as unknown as ResolvedContent;
+
+const rules: SystemRules = {
+  system: 'daggerheart',
+  formulas: {
+    proficiencia: 'if(nivel >= 3, 2, 1)',
+    evasao: 'classe.evasao + equipamento.evasao',
+    limiarMaior: 'equipamento.limiarMaior + nivel',
+    limiarGrave: 'equipamento.limiarGrave + nivel',
+    pvMax: 'classe.pv',
+    pvLimite: '9',
+    fadigaMax: '4',
+    esperancaMax: '5',
+    armaduraMax: 'equipamento.armadura',
+    experienciaValor: '3',
+  },
+  tables: [{ id: 'distribuicao-atributos', title: 'Distribuição', columns: ['Modificador'], rows: ['+3', '0', '0', '0', '0', '-3'].map((v) => ({ cells: [v] })) }],
+  resources: [
+    { id: 'pv', name: 'PV', max: 'pvMax' },
+    { id: 'fadiga', name: 'PF', max: 'fadigaMax' },
+    { id: 'esperanca', name: 'Esperança', max: 'esperancaMax' },
+    { id: 'armadura', name: 'PA', max: 'armaduraMax' },
+  ],
+  contents: [
+    content('andarilho', 'classe', 'Andarilho de Teste', {
+      mechanics: { fields: { dominios: ['Bruma', 'Eco'], evasaoInicial: 8, pvIniciais: 4 } },
+      sections: [{ id: 'sub', title: 'Subclasses de Andarilho', sections: [{ id: 'a', title: 'Trilha Alfa' }, { id: 'b', title: 'Trilha Beta' }] }],
+    }),
+    content('armas-principais', 'regra', 'Armas de teste', {
+      sections: [
+        {
+          id: 'p1',
+          title: '1º Patamar (Nível 1)',
+          content: '| Nome | Atributo | Alcance | Dano | Empunhadura | Habilidade |\n|---|---|---|---|---|---|\n| Bastão de teste | Instinto | Corpo a corpo | d6+1 fís | Duas mãos | — |',
+        },
+        { id: 'p2', title: '2º Patamar (Níveis 2 a 4)', content: '| Nome | Atributo | Alcance | Dano | Empunhadura | Habilidade |\n|---|---|---|---|---|---|\n| Bastão melhor | Instinto | Corpo a corpo | d6+3 fís | Duas mãos | — |' },
+      ],
+    }),
+    content('armaduras', 'regra', 'Armaduras de teste', {
+      sections: [{ id: 'p1', title: '1º Patamar (Nível 1)', content: '| Nome | Limiares Base | Armadura Base | Habilidade |\n|---|---|---|---|\n| Couraça de teste | 4 / 9 | 2 | Leve: +1 em Evasão; –1 em Força |' }],
+    }),
+  ],
+  packageIds: ['teste'],
+};
+
+function build(patch: Partial<CharacterRecord> = {}): CharacterRecord {
+  const eq = dhEquipment(rules);
+  return {
+    ...newCharacter('daggerheart', {
+      name: 'Teste',
+      classes: [{ uid: 'teste:andarilho', name: 'Andarilho de Teste', levels: 1 }],
+      subclass: { uid: 'teste:andarilho', name: 'Trilha Alfa' },
+      race: { uid: 'x', name: 'Ancestral' },
+      origin: { uid: 'y', name: 'Comunidade' },
+      baseAttributes: { agi: 0, for: 0, acu: 0, ins: 3, pre: 0, con: -3 },
+      attributeMethod: 'pontos',
+      inventory: eq.filter((e) => e.tier === 1).map(itemFromEquipment),
+      ...patch,
+    }),
+    createdAt: '',
+    updatedAt: '',
+    rev: 0,
+  } as CharacterRecord;
+}
+
+describe('fichas de Daggerheart (dados fictícios)', () => {
+  it('lê tabelas de equipamento por patamar', () => {
+    const eq = dhEquipment(rules);
+    expect(eq.map((e) => [e.name, e.tier, e.kind])).toEqual([
+      ['Bastão de teste', 1, 'arma'],
+      ['Bastão melhor', 2, 'arma'],
+      ['Couraça de teste', 1, 'armadura'],
+    ]);
+    expect(eq[2]!.fields).toMatchObject({ limiares: '4 / 9', pontuacaoArmadura: 2 });
+    expect(parseMarkdownTable('| A |\n|---|\n| 1 |')).toEqual({ header: ['A'], rows: [['1']] });
+    expect(abilityBonus('Barreira: +2 Pontos de Armadura; –1 na Evasão', 'evasao')).toBe(-1);
+    expect(abilityBonus('Barreira: +2 Pontos de Armadura; –1 na Evasão', 'armadura')).toBe(2);
+  });
+
+  it('calcula a ficha a partir das fórmulas, da classe e do equipamento', () => {
+    const sheet = computeDhSheet(build(), rules);
+    const v = sheet.derived.values;
+    expect(v.evasao).toBe(9); // 8 + 1 da armadura
+    expect(v.limiarMaior).toBe(5);
+    expect(v.limiarGrave).toBe(10);
+    expect(v.proficiencia).toBe(1);
+    expect(sheet.attributes.find((a) => a.id === 'for')!.total).toBe(-1);
+    expect(Object.fromEntries(sheet.resources.map((r) => [r.id, r.max]))).toEqual({ pv: 4, fadiga: 4, esperanca: 5, armadura: 2 });
+    expect(sheet.attacks).toEqual([expect.objectContaining({ name: 'Bastão de teste', attack: 3, damage: '1d6+1', damageType: 'fís' })]);
+    expect(sheet.issues).toEqual([]);
+    expect(subclassesOf(rules.contents[0]!.data)).toEqual(['Trilha Alfa', 'Trilha Beta']);
+    expect(attributeArray(rules)).toEqual([3, 0, 0, 0, 0, -3]);
+  });
+
+  it('nível muda Proficiência, limiares e dados de dano; sinaliza erros', () => {
+    const sheet = computeDhSheet(build({ classes: [{ uid: 'teste:andarilho', name: 'Andarilho de Teste', levels: 3 }] }), rules);
+    expect(sheet.derived.values.proficiencia).toBe(2);
+    expect(sheet.derived.values.limiarMaior).toBe(7);
+    expect(sheet.attacks[0]!.damage).toBe('2d6+1');
+    const bad = computeDhSheet(build({ baseAttributes: { agi: 3, for: 3 }, inventory: [], modifiers: [{ id: 'm', target: 'pvMax', op: 'add', value: '6', source: 'teste' }] }), rules);
+    expect(bad.issues.map((i) => i.id).sort()).toEqual(['distribuicao-atributos', 'pv-limite', 'sem-armadura']);
+    expect(bad.state).toBe('invalid');
+  });
+});

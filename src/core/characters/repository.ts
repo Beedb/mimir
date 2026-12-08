@@ -161,6 +161,8 @@ const zCharacter = z
     race: zRef.optional(),
     origin: zRef.optional(),
     deity: zRef.optional(),
+    subclass: zRef.optional(),
+    experiences: z.array(z.object({ id: z.string(), name: z.string().max(300), value: zNum })).max(100).optional(),
     classes: z.array(zRef.extend({ levels: z.number().int().min(1).max(100) })).max(20).default([]),
     baseAttributes: z.record(z.string(), zNum).default({}),
     attributeBonuses: z.record(z.string(), zNum).default({}),

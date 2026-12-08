@@ -267,6 +267,7 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
           <strong>Neste nível:</strong> {newStep.note}
         </p>
       )}
+      {adapter.character?.levelUpHint && <p className={uiStyles.muted}>{adapter.character.levelUpHint}</p>}
       {!classes.length && <p className={uiStyles.muted}>Nenhuma classe nos pacotes ativos.</p>}
     </Dialog>
   );

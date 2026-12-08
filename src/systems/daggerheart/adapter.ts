@@ -6,10 +6,10 @@
  * é incluído — tudo vem dos pacotes. Os rótulos dos campos descrevem o que cada
  * ficha do livro registra; ajuste-os à terminologia da edição usada, se preciso.
  *
- * Personagens/fichas (SystemAdapter.character) ainda não existem para este sistema:
- * por enquanto ele tem biblioteca de regras, pacotes, NPCs/adversários e geradores.
+ * Fichas de personagem: `./character.ts` (valores vindos de `rules` do pacote).
  */
 import type { SystemAdapter } from '../types';
+import { daggerheartCharacter, DH_ATTRS } from './character';
 
 export const daggerheart: SystemAdapter = {
   id: 'daggerheart',
@@ -23,11 +23,31 @@ export const daggerheart: SystemAdapter = {
   // Sem rolagem de iniciativa definida: o combate usa ordem livre por padrão.
   combat: { trackers: ['pv', 'fadiga'], stats: ['dificuldade', 'limiares'] },
 
-  // Atributos e recursos da ficha só serão definidos com o suporte a personagens.
-  attributes: [],
-  resources: [],
-  derivedKeys: [],
-  sheetBlocks: [],
+  character: daggerheartCharacter,
+  attributes: DH_ATTRS,
+  resources: [
+    { id: 'pv', label: 'Pontos de Vida' },
+    { id: 'fadiga', label: 'Pontos de Fadiga' },
+    { id: 'esperanca', label: 'Esperança' },
+    { id: 'armadura', label: 'Pontos de Armadura' },
+  ],
+  /** Chaves que a ficha espera; as fórmulas vêm do pacote (rules.formulas). */
+  derivedKeys: [
+    { key: 'evasao', label: 'Evasão', description: 'Evasão inicial da classe, ajustada pelo equipamento.' },
+    { key: 'proficiencia', label: 'Proficiência', description: 'Número de dados de dano das armas.' },
+    { key: 'limiarMaior', label: 'Limiar maior', description: 'Limiar base da armadura + nível.' },
+    { key: 'limiarGrave', label: 'Limiar grave', description: 'Limiar base da armadura + nível.' },
+  ],
+  sheetBlocks: [
+    { id: 'identidade', label: 'Identidade', kind: 'identity' },
+    { id: 'atributos', label: 'Atributos', kind: 'attributes' },
+    { id: 'combate', label: 'Combate', kind: 'combat' },
+    { id: 'experiencias', label: 'Experiências', kind: 'experiences' },
+    { id: 'inventario', label: 'Equipamento', kind: 'inventory' },
+    { id: 'habilidades', label: 'Habilidades e cartas de domínio', kind: 'abilities' },
+    { id: 'historia', label: 'História', kind: 'story' },
+    { id: 'anotacoes', label: 'Anotações', kind: 'notes' },
+  ],
 
   entryTypes: [
     { id: 'regra', label: 'Regra', plural: 'Regras', defaultCategory: 'mecanicas', fields: [], mechanics: { formulas: true } },

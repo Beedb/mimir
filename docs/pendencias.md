@@ -37,8 +37,9 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
 - NPC gerado não recebe estatísticas: a ficha avançada é preenchida à mão ou copiada de uma ameaça do pacote.
 - Vínculo com o original: só as notas são do registro vinculado; para editar o resto, desvincule (vira cópia).
 - Regras de escolha na progressão (`choices`) ainda não são aplicadas automaticamente.
-- Daggerheart: adaptador só de estrutura (categorias por capítulo, tipos de conteúdo e campos do editor); sem
-  fichas de personagem. Os rótulos dos campos ("Patamar", "Pontos de fadiga", "Limiares de dano"…) devem ser
+- Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas
+  (o criador só anota o nome); avanços de nível entram à mão (modificadores em Ajustes); sem armadura equipada
+  os limiares mostram só o nível (a regra para personagem sem armadura não está no pacote). Os rótulos dos campos ("Patamar", "Pontos de fadiga", "Limiares de dano"…) devem ser
   conferidos com a edição em português usada. O script do Obsidian converte as imagens de "0 - Sumario/Images" (WebP, até
   1000 px) e lê as fichas de adversários/ambientes no formato do "Modelo de formatação (DeepSeek)" — a linha
   `*Patamar N Tipo*` marca a ficha. Fichas escritas fora desse formato ficam só como texto. Ferramentas do mestre usam "Adversário" e "Patamar" no lugar de "Ameaça" e "ND".

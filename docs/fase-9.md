@@ -1,6 +1,6 @@
 # Fase 9
 
-Ordem escolhida: **D → A → B**. Status: D concluída.
+Ordem escolhida: **D → A → B**. Status: D e A concluídas.
 
 ## Proposta original
 
@@ -16,6 +16,13 @@ domínio, armas/armadura e subir de nível.
 - **Depende de:** capítulos de criação de personagem, classes e domínios transcritos no pacote (cap. 1–2 já
   estão; cartas de domínio e equipamento ainda não). As fórmulas e números vêm do pacote — não inventamos regra.
 - **Destrava:** personagens de Daggerheart em campanhas e no combate com sincronização.
+- **Feito:** `src/systems/daggerheart/character.ts` e `equipment.ts`; criador próprio (`DhCreatorPage`) com classe e
+  subclasse, ancestralidade, comunidade, distribuição de atributos, armas/armadura do 1º patamar (lidas das
+  tabelas do pacote), Experiências e cartas de domínio; ficha com Evasão, Proficiência, limiares, PV, PF,
+  Esperança, PA, ataques (Proficiência × dado da arma, teste 2d12 + atributo) e bloco de Experiências. Os números
+  ficam em `rules` do pacote (script do Obsidian, v0.2.0), cada um com o trecho do livro de onde veio. Falta:
+  cartas de domínio transcritas (hoje são anotadas pelo nome) e avanços de nível aplicados com clique (hoje o
+  diálogo lembra as regras e os avanços entram como modificadores em Ajustes).
 
 ### B. Progressão automática do Tormenta20
 Aplicar as escolhas de progressão (`choices`) ao subir de nível, verificar pré-requisitos de poderes e somar

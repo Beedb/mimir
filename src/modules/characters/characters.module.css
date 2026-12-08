@@ -128,3 +128,6 @@
   .block { break-inside: avoid; background: none; }
   :global(nav), :global(aside), :global(header[role='banner']) { display: none !important; }
 }
+.experiences { display: grid; gap: var(--space-2); }
+.expList { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.expItem { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem auto auto; gap: var(--space-1); align-items: center; }

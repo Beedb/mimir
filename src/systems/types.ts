@@ -51,7 +51,7 @@ export interface DerivedKeyDef {
 export interface SheetBlockDef {
   id: string;
   label: string;
-  kind: 'identity' | 'attributes' | 'combat' | 'skills' | 'inventory' | 'abilities' | 'spells' | 'story' | 'notes' | 'custom';
+  kind: 'identity' | 'attributes' | 'combat' | 'skills' | 'inventory' | 'abilities' | 'spells' | 'story' | 'notes' | 'experiences' | 'custom';
 }
 
 export interface SystemAdapter {
@@ -216,5 +216,13 @@ export interface CharacterSupport {
   spellCircle(entry: Entry | undefined): number | undefined;
   /** Rótulo do recurso gasto ao lançar magias. */
   spellResource?: string;
+  /** Dados dos testes de atributo (padrão "1d20"). */
+  testDice?: string;
+  /** Rótulos das escolhas de construção; `null` esconde o campo (ex.: sistema sem divindade). */
+  labels?: { race?: string; origin?: string; deity?: string | null; subclass?: string };
+  /** Criador próprio do sistema (o padrão é o passo a passo de Tormenta20). */
+  creator?: 'daggerheart';
+  /** Lembrete exibido ao subir de nível. */
+  levelUpHint?: string;
   computeSheet(character: CharacterRecord, rules: SystemRules, opts?: { missing?: 'error' | 'zero' }): ComputedSheet;
 }

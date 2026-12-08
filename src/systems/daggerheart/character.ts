@@ -1,0 +1,205 @@
+/**
+ * Fichas de Daggerheart.
+ *
+ * Os números vêm do pacote: campos da classe (Evasão e PV iniciais), tabelas de
+ * armas e armaduras e as fórmulas de `rules.formulas` (Proficiência, limiares,
+ * máximos de recursos). Sem pacote, os valores não são calculados.
+ */
+import type { CharacterRecord } from '@/core/characters/types';
+import { findContent, findTable, parseNumber, type SystemRules } from '@/core/characters/systemRules';
+import { computeDerived, worstState, type EvalContext, type Modifier } from '@/core/rules-engine';
+import type { Entry } from '@/core/packages/schema';
+import { normalizeSearch } from '@/shared/utilities/ids';
+import type { AttributeDef, CharacterSupport, ComputedSheet, SheetAttack, SheetIssue } from '../types';
+import { abilityBonus, parseThresholds } from './equipment';
+
+export const DH_ATTRS: AttributeDef[] = [
+  { id: 'agi', label: 'Agilidade', abbr: 'AGI' },
+  { id: 'for', label: 'Força', abbr: 'FOR' },
+  { id: 'acu', label: 'Acuidade', abbr: 'ACU' },
+  { id: 'ins', label: 'Instinto', abbr: 'INS' },
+  { id: 'pre', label: 'Presença', abbr: 'PRE' },
+  { id: 'con', label: 'Conhecimento', abbr: 'CON' },
+];
+
+const LABELS: Record<string, string> = { pv: 'Pontos de Vida', fadiga: 'Pontos de Fadiga', esperanca: 'Esperança', armadura: 'Pontos de Armadura' };
+
+type Fields = Record<string, string | number | boolean | string[]>;
+const fieldsOf = (e: Entry | undefined): Fields => (e?.mechanics?.fields ?? {}) as Fields;
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' && v ? [v] : []);
+
+export function dhAttributeId(name: string): string | undefined {
+  const n = normalizeSearch(name.trim());
+  return n ? DH_ATTRS.find((a) => normalizeSearch(a.label) === n)?.id : undefined;
+}
+
+/** "–1 em Agilidade", "+1 em Presença" na habilidade de um item. */
+function attributeEffects(text: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  const t = String(text ?? '').replace(/[–−]/g, '-');
+  for (const m of t.matchAll(/([+-]\s*\d+)\s+(?:em|na|no)\s+([\p{L}]+)/gu)) {
+    const id = dhAttributeId(m[2]!);
+    if (id) out[id] = (out[id] ?? 0) + Number(m[1]!.replace(/\s/g, ''));
+  }
+  return out;
+}
+
+/** Distribuição de modificadores de atributo da criação (tabela "distribuicao-atributos" do pacote). */
+export function attributeArray(rules: SystemRules): number[] | null {
+  const t = findTable(rules, 'distribuicao-atributos');
+  if (!t) return null;
+  const nums = t.rows.map((r) => parseNumber(r.cells[0]));
+  return nums.length && nums.every(Number.isFinite) ? nums : null;
+}
+
+/** Domínios da classe (campo do pacote). */
+export function classDomains(entry: Entry | undefined): string[] {
+  return list(fieldsOf(entry).dominios);
+}
+
+/** Subclasses: subtítulos da seção "Subclasses de …" da classe. */
+export function subclassesOf(entry: Entry | undefined): string[] {
+  const sec = entry?.sections?.find((s) => normalizeSearch(s.title).startsWith('subclasses'));
+  return (sec?.sections ?? []).map((s) => s.title);
+}
+
+export function computeDhSheet(c: CharacterRecord, rules: SystemRules, missing: 'error' | 'zero' = 'zero'): ComputedSheet {
+  const issues: SheetIssue[] = [];
+  const formulas = rules.formulas;
+  const level = Math.max(1, c.classes.reduce((s, cl) => s + cl.levels, 0) || c.level || 1);
+
+  // Equipamento vestido/empunhado.
+  let limiarMaior = 0;
+  let limiarGrave = 0;
+  let armaduraBase = 0;
+  let evasaoItens = 0;
+  let hasArmor = false;
+  const itemAttr: Record<string, number> = {};
+  for (const it of c.inventory) {
+    if (!it.equipped) continue;
+    const f = it.fields ?? {};
+    if (it.kind === 'armadura') {
+      const th = parseThresholds(f.limiares);
+      if (th) {
+        hasArmor = true;
+        limiarMaior += th[0];
+        limiarGrave += th[1];
+      }
+      armaduraBase += Number(f.pontuacaoArmadura) || 0;
+    }
+    if (it.kind === 'arma' || it.kind === 'armadura') {
+      evasaoItens += abilityBonus(f.caracteristica, 'evasao');
+      if (it.kind === 'arma') armaduraBase += abilityBonus(f.caracteristica, 'armadura');
+      for (const [k, v] of Object.entries(attributeEffects(f.caracteristica))) itemAttr[k] = (itemAttr[k] ?? 0) + v;
+    }
+  }
+
+  const attributes = DH_ATTRS.map((a) => {
+    const base = c.baseAttributes[a.id] ?? 0;
+    const bonus = (c.attributeBonuses[a.id] ?? 0) + (itemAttr[a.id] ?? 0);
+    return { id: a.id, label: a.label, abbr: a.abbr, base, bonus, total: base + bonus };
+  });
+  const atributos = Object.fromEntries(attributes.map((a) => [a.id, a.total]));
+
+  const classEntry = c.classes[0] ? findContent(rules, c.classes[0].uid)?.data : undefined;
+  const cf = fieldsOf(classEntry);
+  if (c.classes[0] && !classEntry) issues.push({ id: `classe-ausente:${c.classes[0].uid}`, state: 'warning', message: `A classe "${c.classes[0].name}" não está em nenhum pacote ativo.` });
+
+  const context: EvalContext = {
+    nivel: level,
+    atributos,
+    classe: { evasao: Number(cf.evasaoInicial) || 0, pv: Number(cf.pvIniciais) || 0 },
+    equipamento: { limiarMaior, limiarGrave, armadura: armaduraBase, evasao: evasaoItens, temArmadura: hasArmor },
+  };
+
+  const modifiers: Modifier[] = c.modifiers.map((m) => ({ target: m.target, op: m.op, value: m.value, condition: m.condition, source: m.source || 'Personalizado' }));
+  const derived = computeDerived({ context, formulas, modifiers: modifiers.filter((m) => m.target !== 'ataque' && m.target !== 'dano'), overrides: c.overrides });
+  for (const e of derived.errors) issues.push({ id: `formula:${e.key}`, state: 'warning', message: `Fórmula "${e.key}": ${e.message}` });
+  const ctx: EvalContext = { ...context, ...derived.values };
+
+  // Ataques: teste = atributo da arma; dano = Proficiência × dado da arma.
+  const prof = Number.isFinite(derived.values.proficiencia) ? derived.values.proficiencia! : 1;
+  const attacks: SheetAttack[] = c.inventory
+    .filter((it) => it.kind === 'arma' && it.equipped)
+    .map((it) => {
+      const f = it.fields ?? {};
+      const attr = dhAttributeId(String(f.atributo ?? ''));
+      const dano = String(f.dano ?? '');
+      const m = dano.match(/^(\d*)d(\d+)([+-]\d+)?\s*(.*)$/i);
+      const damage = m ? `${prof * (Number(m[1]) || 1)}d${m[2]}${m[3] ?? ''}` : dano;
+      return {
+        itemId: it.id,
+        name: it.name,
+        attack: attr ? atributos[attr]! : 0,
+        damage,
+        range: String(f.alcance ?? '') || undefined,
+        damageType: m?.[4] || undefined,
+      };
+    });
+
+  const resources = rules.resources.map((r) => {
+    const max = r.max ? (derived.values[r.max] ?? 0) : 0;
+    const st = c.resources[r.id];
+    return { id: r.id, label: LABELS[r.id] ?? r.name, max, current: st ? st.current : max, temp: st?.temp ?? 0 };
+  });
+
+  if (c.kind === 'character') {
+    if (!c.classes.length) issues.push({ id: 'sem-classe', state: 'warning', message: 'Nenhuma classe escolhida.' });
+    if (!c.subclass) issues.push({ id: 'sem-subclasse', state: 'warning', message: 'Nenhuma subclasse escolhida.' });
+    if (!c.race) issues.push({ id: 'sem-ancestralidade', state: 'warning', message: 'Nenhuma ancestralidade escolhida.' });
+    if (!c.origin) issues.push({ id: 'sem-comunidade', state: 'warning', message: 'Nenhuma comunidade escolhida.' });
+    if (!hasArmor && formulas.limiarMaior) issues.push({ id: 'sem-armadura', state: 'warning', message: 'Nenhuma armadura equipada: os limiares mostram só o nível.' });
+    const arr = attributeArray(rules);
+    if (arr && c.attributeMethod === 'pontos') {
+      const got = DH_ATTRS.map((a) => c.baseAttributes[a.id] ?? 0).sort((x, y) => y - x);
+      const want = [...arr].sort((x, y) => y - x);
+      if (got.join() !== want.join()) issues.push({ id: 'distribuicao-atributos', state: 'invalid', message: `Os atributos devem usar a distribuição ${arr.map((n) => (n >= 0 ? `+${n}` : `–${-n}`)).join(', ')}.` });
+    }
+    const pvCap = Number(formulas.pvLimite);
+    const pv = resources.find((r) => r.id === 'pv');
+    if (pv && Number.isFinite(pvCap) && pv.max > pvCap) issues.push({ id: 'pv-limite', state: 'invalid', message: `PV máximos ${pv.max}; o limite é ${pvCap}.` });
+    const pfCap = Number(formulas.fadigaLimite);
+    const pf = resources.find((r) => r.id === 'fadiga');
+    if (pf && Number.isFinite(pfCap) && pf.max > pfCap) issues.push({ id: 'fadiga-limite', state: 'invalid', message: `PF máximos ${pf.max}; o limite é ${pfCap}.` });
+  }
+  const waived = new Set(c.exceptions);
+  const finalIssues = issues.map((i) => (waived.has(i.id) ? { ...i, state: 'warning' as const, waived: true } : i));
+  void missing;
+
+  return {
+    attributes,
+    derived,
+    resources,
+    skills: [],
+    attacks,
+    spells: [],
+    classFeatures: [],
+    load: { used: 0, max: null },
+    issues: finalIssues,
+    state: worstState(finalIssues.map((i) => i.state)),
+    context: ctx,
+    levelByXp: null,
+    nextLevelXp: null,
+  };
+}
+
+export const daggerheartCharacter: CharacterSupport = {
+  defaultAttributeValue: 0,
+  pointBuy: () => null,
+  raceBonuses: () => ({ fixed: {} }),
+  classSkills: () => ({ fixed: [], alternatives: [], choose: 0, options: [] }),
+  xpTable: () => null,
+  startingMoney: () => null,
+  originInfo: () => ({ items: [], benefits: [] }),
+  deityPowers: () => [],
+  raceAbilities: () => [],
+  spellCircle: () => undefined,
+  testDice: '2d12',
+  labels: { race: 'Ancestralidade', origin: 'Comunidade', deity: null, subclass: 'Subclasse' },
+  creator: 'daggerheart',
+  levelUpHint:
+    'Ao subir de nível, siga “Subindo de Nível”: conquistas do patamar (níveis 2, 5 e 8), dois avanços e uma nova carta de domínio. Proficiência e limiares são recalculados pelo nível; registre os avanços escolhidos em Ajustes (modificadores) e as Experiências novas no bloco de Experiências.',
+  computeSheet(c, rules, opts = {}) {
+    return computeDhSheet(c, rules, opts.missing ?? 'zero');
+  },
+};

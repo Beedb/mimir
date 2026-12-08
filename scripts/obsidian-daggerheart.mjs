@@ -25,7 +25,7 @@ if (!ROOT || !OUT) {
   console.error('Uso: node scripts/obsidian-daggerheart.mjs "<pasta Daggerheart>" "<saida.json>"');
   process.exit(1);
 }
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const SUMARIO = '0 - Sumario/Sumario.md';
 
 // ---------------------------------------------------------------- utilidades
@@ -457,6 +457,43 @@ for (const g of byFile.values()) {
   }
 }
 
+// ---------------------------------------------------------------- regras da ficha
+// Cada número abaixo está escrito no livro (Criação de Personagem, Pontos de Vida,
+// Pontos de Fadiga, Esperança, Limiares de Dano e Subindo de Nível).
+const rules = {
+  formulas: {
+    // Proficiência 1 no nível 1; +1 permanente nos níveis 2, 5 e 8.
+    proficiencia: 'if(nivel >= 8, 4, if(nivel >= 5, 3, if(nivel >= 2, 2, 1)))',
+    // Evasão inicial da classe, modificada pelo equipamento.
+    evasao: 'classe.evasao + equipamento.evasao',
+    // Limiares: limiares base da armadura + nível do personagem.
+    limiarMaior: 'equipamento.limiarMaior + nivel',
+    limiarGrave: 'equipamento.limiarGrave + nivel',
+    pvMax: 'classe.pv',
+    pvLimite: '12',
+    // Todas as classes começam com 6 PF; máximo de 12.
+    fadigaMax: '6',
+    fadigaLimite: '12',
+    // Esperança: começa com 2, máximo de 6.
+    esperancaMax: '6',
+    esperancaInicial: '2',
+    // Pontos de Armadura disponíveis = Armadura (armadura base e bônus dos itens).
+    armaduraMax: 'equipamento.armadura',
+    // Duas Experiências iniciais com +2.
+    experienciasIniciais: '2',
+    experienciaValor: '2',
+  },
+  tables: [
+    { id: 'distribuicao-atributos', title: 'Distribuição de modificadores de atributo', columns: ['Modificador'], rows: ['+2', '+1', '+1', '0', '0', '-1'].map((v) => ({ cells: [v] })) },
+  ],
+  resources: [
+    { id: 'pv', name: 'Pontos de Vida', max: 'pvMax' },
+    { id: 'fadiga', name: 'Pontos de Fadiga', max: 'fadigaMax' },
+    { id: 'esperanca', name: 'Esperança', max: 'esperancaMax' },
+    { id: 'armadura', name: 'Pontos de Armadura', max: 'armaduraMax' },
+  ],
+};
+
 // ---------------------------------------------------------------- pacote
 const now = new Date().toISOString();
 const pkg = {
@@ -471,6 +508,7 @@ const pkg = {
   sources: [{ id: SOURCE, title: 'Daggerheart — Livro Básico v1.1', abbreviation: 'LB', publisher: 'Darrington Press' }],
   categories,
   entries,
+  rules,
   createdAt: now,
   updatedAt: now,
 };
