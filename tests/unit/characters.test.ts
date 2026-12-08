@@ -275,3 +275,33 @@ describe('efeitos de poderes (dados fictícios)', () => {
     }
   });
 });
+
+describe('escolhas de raça e origem (dados fictícios)', () => {
+  it('aplica a variante da raça e conta perícias escolhidas como poderes da Tormenta', () => {
+    const dual = findContent(rules, 'teste-fichas:povo-dual')!;
+    const choice = support.raceSkillChoice!(dual.data)!;
+    expect(choice).toEqual({ count: 2, amount: 2, source: 'Marca (Povo Dual)' });
+    const casca = findContent(rules, 'teste-fichas:casca-teste')!;
+    const mk = (variant: number, picks: string[]) =>
+      support.computeSheet(
+        build({
+          race: { uid: dual.uid, name: dual.title },
+          raceVariant: variant,
+          abilities: [{ id: 'c', uid: casca.uid, name: casca.title }],
+          modifiers: picks.map((id) => ({ id, target: `pericias.${id}`, op: 'add' as const, value: '2', source: choice.source })),
+        }),
+        rules,
+      );
+    const a = mk(0, []);
+    const b = mk(1, []);
+    expect(a.skills.find((s) => s.id === 'mira')!.total - b.skills.find((s) => s.id === 'mira')!.total).toBe(2);
+    expect(b.skills.find((s) => s.id === 'briga')!.total - a.skills.find((s) => s.id === 'briga')!.total).toBe(2);
+    // 1 poder da Tormenta + 2 bônus escolhidos = 3 → Casca dá +2 na Defesa.
+    expect(mk(0, ['mira', 'resistencia']).derived.values.defesa! - a.derived.values.defesa!).toBe(1);
+  });
+
+  it('lê os benefícios da origem', () => {
+    const o = findContent(rules, 'teste-fichas:andarilho')!;
+    expect(support.originInfo(o.data)).toMatchObject({ skills: ['Briga'], powers: ['Base Teste', 'Truque Próprio'], ownPower: 'base-teste' });
+  });
+});

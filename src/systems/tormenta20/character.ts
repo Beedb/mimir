@@ -206,7 +206,14 @@ export function createT20Support(attrs: AttributeDef[] = T20_ATTRS, resourceLabe
 
     originInfo(entry) {
       const f = fieldsOf(entry);
-      return { items: list(f.itens), benefits: list(f.beneficios) };
+      return { items: list(f.itens), benefits: list(f.beneficios), skills: list(f.beneficiosPericias), powers: list(f.beneficiosPoderes), ownPower: str(f.poderOrigem) || undefined };
+    },
+
+    raceSkillChoice(entry) {
+      const f = fieldsOf(entry);
+      const count = Number(f.periciasEscolha);
+      if (!count) return null;
+      return { count, amount: Number(f.bonusPericiasEscolha) || 0, source: raceChoiceSource(f, entry?.title) };
     },
 
     deityPowers(entry) {
@@ -314,10 +321,15 @@ function computeT20Sheet(
     nivel: level,
     atributos,
     classe: { pvIniciais, pvSubsequentes, pmTotal },
-    raca: { deslocamento: Number(raceFields.deslocamento) || 0 },
+    raca: { deslocamento: Number(raceFields.deslocamento) || 0, variante: c.raceVariant ?? 0 },
     equipamento: { armadura, escudo, armaduraPesada, penalidade },
     // Quantidade de poderes por categoria do pacote (ex.: poderes da Tormenta escalam com isso).
-    poderes: { tormenta: c.abilities.filter((a) => a.uid && findContent(rules, a.uid)?.data.category === 'poderes-tormenta').length },
+    poderes: {
+      tormenta:
+        c.abilities.filter((a) => a.uid && findContent(rules, a.uid)?.data.category === 'poderes-tormenta').length +
+        // Bônus de perícia escolhidos que "contam como um poder da Tormenta" (ex.: Deformidade do lefou).
+        (raceFields.escolhaContaComoTormenta ? new Set(c.modifiers.filter((m) => m.source === raceChoiceSource(raceFields, c.race?.name)).map((m) => m.target)).size : 0),
+    },
   };
 
   // Modificadores: assuntos do personagem + personalizados.
@@ -528,6 +540,11 @@ export function parseEnhancements(text: string): { cost: number; text: string }[
   const out: { cost: number; text: string }[] = [];
   for (const m of text.matchAll(/\*\*\+\s*(\d+)\s*PM:?\*\*:?\s*(.+)/g)) out.push({ cost: Number(m[1]), text: m[2]!.trim() });
   return out;
+}
+
+/** Fonte gravada nos modificadores das perícias escolhidas pela raça ("Deformidade (Lefou)"). */
+export function raceChoiceSource(f: Fields, raceName: string | undefined): string {
+  return `${str(f.fontePericiasEscolha) || 'Raça'} (${raceName ?? 'raça'})`;
 }
 
 export interface PrerequisiteContext {

@@ -10,7 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename, extname } from 'node:path';
-import { EFEITOS } from './lib/t20-efeitos.mjs';
+import { EFEITOS, ESCOLHAS_RACA } from './lib/t20-efeitos.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -157,6 +157,8 @@ const categories = [
   { id: 'poderes-magia', name: 'Poderes de Magia', parent: 'pericias-poderes', order: 25 },
   { id: 'poderes-concedidos', name: 'Poderes Concedidos', parent: 'pericias-poderes', order: 26 },
   { id: 'poderes-tormenta', name: 'Poderes da Tormenta', parent: 'pericias-poderes', order: 27 },
+  { id: 'poderes-classe', name: 'Poderes de Classe', parent: 'pericias-poderes', order: 28 },
+  { id: 'poderes-origem', name: 'Poderes de Origem', parent: 'pericias-poderes', order: 29 },
   { id: 'equipamento', name: 'Equipamento', order: 30, icon: 'sword' },
   { id: 'regras-equipamento', name: 'Regras de Equipamento', parent: 'equipamento', order: 30 },
   { id: 'armas', name: 'Armas', parent: 'equipamento', order: 31 },
@@ -1032,6 +1034,66 @@ const tables = [];
 // Fórmulas por item (avaliadas uma vez para cada perícia, arma ou magia):
 // valorPericia (pericia.atributo/treinada/armadura/outros), bonusAtaque e bonusDano
 // (arma.distancia), custoMagia (magia.circulo).
+// Poderes de classe: lista "*   **Nome.** texto" logo depois de "**Poder de <Classe>.**".
+// Cada um vira um assunto (o texto é o mesmo do livro) e a escolha do nível aponta para eles.
+const allText = (e) => (e.sections ?? []).flatMap(function walk(s) { return [s.content ?? '', ...(s.sections ?? []).flatMap(walk)]; }).join('\n');
+const PRE = /\s*\*Pr[ée]-requisitos?:\*\s*(.+?)\.?\s*$/;
+for (const cls of entries.filter((e) => e.type === 'classe')) {
+  const text = allText(cls);
+  const start = text.search(/\*\*Poder(?:es)? de [^*]+\.\*\*/);
+  if (start < 0) { report.avisos.push(`${cls.title}: lista de poderes de classe não encontrada`); continue; }
+  const lines = text.slice(start).split('\n').slice(1);
+  const ids = [];
+  let begun = false;
+  for (const raw of lines) {
+    // Quadros ("> ...") no meio da lista também trazem poderes (ex.: Julgamentos Divinos, Posturas de Combate).
+    const quoted = /^>/.test(raw);
+    const line = raw.replace(/^>\s?/, '');
+    const m = line.match(/^\*\s+\*\*([^*]+?)\.\*\*\s*(.*)$/);
+    if (!m) { if (line.trim() === '' || !begun || quoted) continue; break; }
+    begun = true;
+    let body = m[2].trim();
+    const fields = { tipoPoder: `Classe (${cls.title})` };
+    const pm = body.match(PRE);
+    if (pm) { fields.preRequisitos = pm[1].trim(); body = body.replace(PRE, '').trim(); }
+    const e = addEntry({ id: `poder-${cls.id}-${slug(m[1])}`, type: 'poder', title: m[1].trim(), category: 'poderes-classe', chapter: C1, sections: [{ id: 'descricao', title: 'Descrição', content: m[2].trim() }], mechanics: { fields } });
+    ids.push(e.id);
+  }
+  if (!ids.length) { report.avisos.push(`${cls.title}: nenhum poder de classe lido`); continue; }
+  for (const step of cls.mechanics?.progression ?? []) for (const ch of step.choices ?? []) ch.from = { type: 'poder', entries: ids };
+}
+
+// Origens: o poder próprio (bloco "> **Nome**") vira assunto; os benefícios ficam separados em perícias e poderes.
+for (const o of entries.filter((e) => e.type === 'origem')) {
+  const text = allText(o);
+  const own = [];
+  for (const m of text.matchAll(/^> \*\*([^*]+)\*\*\s*\n((?:>.*\n?)*)/gm)) {
+    const body = m[2].split('\n').map((l) => l.replace(/^>\s?/, '')).join('\n').trim();
+    if (!body) continue;
+    const e = addEntry({ id: `poder-origem-${slug(m[1])}`, type: 'poder', title: m[1].trim(), category: 'poderes-origem', chapter: C1, sections: [{ id: 'descricao', title: 'Descrição', content: body }], mechanics: { fields: { tipoPoder: `Origem (${o.title})` } } });
+    own.push(e);
+  }
+  const f = o.mechanics?.fields ?? {};
+  const skills = [];
+  const powers = [];
+  for (const b of f.beneficios ?? []) {
+    const m = b.match(/^(.*)\((per[íi]cias?|poder(?:es)?)\)\s*$/i);
+    if (!m) continue;
+    const names = m[1].split(/,\s*/).map((x) => x.trim()).filter(Boolean);
+    (/^per/i.test(m[2]) ? skills : powers).push(...names);
+  }
+  if (skills.length) f.beneficiosPericias = skills;
+  if (powers.length) f.beneficiosPoderes = powers;
+  if (own.length === 1) f.poderOrigem = own[0].id;
+}
+
+// Golem (Chassi): "+2 na Defesa, mas possui penalidade de armadura –2" — a penalidade vale nas perícias que a sofrem.
+{
+  const golem = entries.find((e) => e.id === 'golem');
+  const penal = entries.filter((e) => e.type === 'pericia' && e.mechanics?.fields?.penalidadeArmadura).map((e) => e.id);
+  if (golem && penal.length) EFEITOS.golem = [{ target: 'defesa', op: 'add', value: '2' }, ...penal.map((id) => ({ target: `pericias.${id}`, op: 'add', value: '-2' }))];
+}
+
 // Efeitos numéricos transcritos (scripts/lib/t20-efeitos.mjs).
 let efeitosAplicados = 0;
 for (const e of entries) {
@@ -1039,6 +1101,11 @@ for (const e of entries) {
   if (!mods) continue;
   e.mechanics = { ...(e.mechanics ?? {}), modifiers: mods.map((m) => ({ ...m, source: e.title })) };
   efeitosAplicados++;
+}
+for (const [id, f] of Object.entries(ESCOLHAS_RACA)) {
+  const e = entries.find((x) => x.id === id);
+  if (e) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ...f } };
+  else report.avisos.push(`escolhas: raça ${id} não encontrada`);
 }
 if (efeitosAplicados !== Object.keys(EFEITOS).length) report.avisos.push(`efeitos: ${Object.keys(EFEITOS).length - efeitosAplicados} id(s) sem assunto`);
 
@@ -1055,6 +1122,8 @@ const rules = {
     valorPericia: 'meioNivel + pericia.atributo + if(pericia.treinada, bonusTreino, 0) + if(pericia.armadura, equipamento.penalidade, 0) + pericia.outros',
     bonusAtaque: 'if(arma.distancia, pericias.pontaria, pericias.luta)',
     bonusDano: 'if(arma.distancia, 0, atributos.for)',
+    // Origens: "Você escolhe dois benefícios da lista".
+    beneficiosOrigem: '2',
     custoMagia: 'if(magia.circulo <= 1, 1, if(magia.circulo == 2, 3, if(magia.circulo == 3, 6, if(magia.circulo == 4, 10, 15))))',
   },
   tables,
@@ -1070,7 +1139,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.6.0',
+  version: '1.7.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques e custo de magias) e as tabelas do livro.',

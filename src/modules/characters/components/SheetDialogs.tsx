@@ -296,12 +296,25 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
             <Field key={key} label={ch.count > 1 ? `${ch.label} (${i + 1})` : ch.label} htmlFor={`lv-${key}`} help="Escolha da lista ou escreva o nome (poderes descritos só no texto da classe).">
               <Select id={`lv-${key}`} value={isUid ? v : v ? '__livre' : ''} onChange={(e) => setPicks({ ...picks, [key]: e.target.value === '__livre' ? ' ' : e.target.value })}>
                 <option value="">— não escolher agora —</option>
-                {opts.map((o) => (
-                  <option key={o.uid} value={o.uid}>
-                    {o.title}
-                    {o.data.mechanics?.fields?.preRequisitos ? ` (pré-req.: ${String(o.data.mechanics.fields.preRequisitos)})` : ''}
-                  </option>
-                ))}
+                <optgroup label={ch.label}>
+                  {opts.map((o) => (
+                    <option key={o.uid} value={o.uid}>
+                      {o.title}
+                      {o.data.mechanics?.fields?.preRequisitos ? ` (pré-req.: ${String(o.data.mechanics.fields.preRequisitos)})` : ''}
+                    </option>
+                  ))}
+                </optgroup>
+                {ch.from.entries?.length ? (
+                  <optgroup label="Outros poderes">
+                    {optionsFor({ type: ch.from.type })
+                      .filter((o) => !opts.includes(o))
+                      .map((o) => (
+                        <option key={o.uid} value={o.uid}>
+                          {o.title}
+                        </option>
+                      ))}
+                  </optgroup>
+                ) : null}
                 <option value="__livre">Outro (escrever o nome)…</option>
               </Select>
               {v && !isUid && <TextInput aria-label={`Nome: ${ch.label}`} value={v.trim()} onChange={(e) => setPicks({ ...picks, [key]: e.target.value || ' ' })} />}

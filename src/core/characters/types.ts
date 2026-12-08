@@ -109,6 +109,8 @@ export interface CharacterRecord extends BaseRecord {
   milestones: Milestone[];
 
   race?: ContentRef;
+  /** Variante da raça (índice, na ordem do pacote), quando a raça tem variantes. */
+  raceVariant?: number;
   origin?: ContentRef;
   deity?: ContentRef;
   /** Subclasse (sistemas que a usam, como Daggerheart). */

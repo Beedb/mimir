@@ -43,4 +43,24 @@ export const EFEITOS = {
   goblin: pericias(['fortitude'], 2), // +2 em Fortitude
   hynne: pericias(['enganacao'], 2), // +2 em Enganação
   minotauro: [add('defesa', 1)], // +1 na Defesa
+  // Suraggel: variante escolhida na criação (0 = Aggelus, 1 = Sulfure, na ordem do texto de atributos).
+  suraggel: [
+    ...pericias(['diplomacia', 'intuicao'], 2, 'raca.variante == 0'), // Luz Sagrada (Aggelus): +2 em Diplomacia e Intuição
+    ...pericias(['enganacao', 'furtividade'], 2, 'raca.variante == 1'), // Sombras Profanas (Sulfure): +2 em Enganação e Furtividade
+  ],
+  // Golem: montado no script a partir das perícias com penalidade de armadura.
+  // ---- Poderes de origem (só os bônus sem condição)
+  'poder-origem-atletico-e-esforcado': pericias(['atletismo', 'fortitude'], 2), // +2 em testes de Atletismo e Fortitude
+  'poder-origem-dom-artistico': pericias(['atuacao'], 2), // +2 em testes de Atuação
+  'poder-origem-detetive': pericias(['investigacao'], 2), // +2 em testes de Investigação
+  'poder-origem-vida-rustica': pericias(['sobrevivencia'], 2), // +2 em testes de Sobrevivência
+  'poder-origem-esse-cheiro': pericias(['fortitude'], 2), // +2 em Fortitude
+};
+
+/**
+ * Escolhas de raça gravadas como campos: Lefou (Deformidade) — "+2 em duas perícias a sua escolha.
+ * Cada um desses bônus conta como um poder da Tormenta".
+ */
+export const ESCOLHAS_RACA = {
+  lefou: { periciasEscolha: 2, bonusPericiasEscolha: 2, fontePericiasEscolha: 'Deformidade', escolhaContaComoTormenta: true },
 };

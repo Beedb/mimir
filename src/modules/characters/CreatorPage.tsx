@@ -44,6 +44,11 @@ export function CreatorPage() {
   const [freeChoices, setFreeChoices] = useState<string[]>([]);
   const [originItems, setOriginItems] = useState<string[]>([]);
   const [deityPower, setDeityPower] = useState('');
+  const [raceSkills, setRaceSkills] = useState<string[]>([]);
+  /** Benefícios de origem escolhidos: "pericia:<nome>" ou "poder:<nome>". */
+  const [originPicks, setOriginPicks] = useState<string[]>([]);
+  /** Poder escolhido para benefícios do tipo "um poder de combate a sua escolha" (uid). */
+  const [originFreePower, setOriginFreePower] = useState<Record<string, string>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
@@ -109,6 +114,12 @@ export function CreatorPage() {
   const classInfo = support.classSkills(classEntry, rules);
   const originEntry = findContent(rules, draft.origin?.uid)?.data;
   const originInfo = support.originInfo(originEntry);
+  const raceSkillChoice = support.raceSkillChoice?.(raceEntry) ?? null;
+  const originBenefitCount = Number(rules.formulas.beneficiosOrigem) || 2;
+  /** Resolve o nome de um poder de benefício: poder do pacote ou, se não houver, o poder próprio da origem. */
+  const originPowerContent = (name: string) =>
+    findByTitle(rules.contents, 'poder', name) ?? (originInfo.ownPower ? rules.contents.find((x) => x.entryId === originInfo.ownPower) : undefined);
+  const freePowerCategory = (name: string) => name.match(/um poder (?:d[aeo]s?\s+)?([\p{L}]+) a sua escolha/iu)?.[1];
   const deityEntry = findContent(rules, draft.deity?.uid)?.data;
   const pb = support.pointBuy(rules);
   const level = Math.max(1, draft.level);
@@ -128,8 +139,16 @@ export function CreatorPage() {
         const rc = findByTitle(rules.contents, 'poder', deityPower);
         abilities.push(rc ? abilityFromContent(rc, `Poder concedido (${draft.deity?.name})`) : { id: createId(), name: deityPower, source: `Poder concedido (${draft.deity?.name})` });
       }
+      const modifiers = [...draft.modifiers];
+      if (raceSkillChoice) for (const id of raceSkills) modifiers.push({ id: createId(), target: `pericias.${id}`, op: 'add', value: String(raceSkillChoice.amount), source: raceSkillChoice.source });
+      for (const pick of originPicks.filter((x) => x.startsWith('poder:'))) {
+        const name = pick.slice(6);
+        const chosen = originFreePower[name] ? rules.contents.find((x) => x.uid === originFreePower[name]) : freePowerCategory(name) ? undefined : originPowerContent(name);
+        if (chosen) abilities.push(abilityFromContent(chosen, `Origem (${draft.origin?.name})`));
+        else if (!freePowerCategory(name)) abilities.push({ id: createId(), name, source: `Origem (${draft.origin?.name})` });
+      }
       const inventory: InventoryItem[] = [...draft.inventory, ...originItems.map((t) => ({ ...customItem(t), notes: `Origem: ${draft.origin?.name}` }))];
-      const rec = await saveCharacter({ ...draft, name: draft.name.trim(), abilities, inventory }, `Personagem "${draft.name.trim()}" criado`, 'criar');
+      const rec = await saveCharacter({ ...draft, name: draft.name.trim(), abilities, inventory, modifiers }, `Personagem "${draft.name.trim()}" criado`, 'criar');
       notify.success('Personagem criado.');
       navigate(`/personagens/${rec.id}`);
     } catch (e) {
@@ -215,7 +234,8 @@ export function CreatorPage() {
                 setFreeChoices([]);
                 const info = support.raceBonuses(rc.data);
                 const fixed = info.variants?.[0]?.fixed ?? info.fixed;
-                set({ race: refOf(rc), attributeBonuses: { ...fixed } });
+                setRaceSkills([]);
+                set({ race: refOf(rc), attributeBonuses: { ...fixed }, raceVariant: info.variants ? 0 : undefined });
               }}
             />
             <div>
@@ -231,6 +251,7 @@ export function CreatorPage() {
                         onChange={(e) => {
                           setRaceVariant(Number(e.target.value));
                           applyRaceBonuses(Number(e.target.value));
+                          set({ raceVariant: Number(e.target.value) });
                         }}
                       >
                         {raceInfo.variants.map((v, i) => (
@@ -262,6 +283,25 @@ export function CreatorPage() {
                       {freeChoices.length !== raceInfo.free.count && (
                         <p className={s.warnText}>
                           Selecionados {freeChoices.length} de {raceInfo.free.count}.
+                        </p>
+                      )}
+                    </Field>
+                  )}
+                  {raceSkillChoice && (
+                    <Field label={`Escolha ${raceSkillChoice.count} perícia(s) para ${signed(raceSkillChoice.amount)} (${raceSkillChoice.source})`}>
+                      <div className={s.chips}>
+                        {contentsOfType(rules, 'pericia').map((sk) => (
+                          <Checkbox
+                            key={sk.entryId}
+                            label={sk.title}
+                            checked={raceSkills.includes(sk.entryId)}
+                            onChange={(e) => setRaceSkills(e.target.checked ? [...raceSkills, sk.entryId] : raceSkills.filter((x) => x !== sk.entryId))}
+                          />
+                        ))}
+                      </div>
+                      {raceSkills.length !== raceSkillChoice.count && (
+                        <p className={s.warnText}>
+                          Selecionadas {raceSkills.length} de {raceSkillChoice.count}.
                         </p>
                       )}
                     </Field>
@@ -425,6 +465,8 @@ export function CreatorPage() {
               onSelect={(rc) => {
                 set({ origin: refOf(rc) });
                 setOriginItems(support.originInfo(rc.data).items);
+                setOriginPicks([]);
+                setOriginFreePower({});
               }}
             />
             <div>
@@ -447,16 +489,53 @@ export function CreatorPage() {
                     </Field>
                   )}
                   {originInfo.benefits.length > 0 && (
-                    <>
-                      <p>
-                        <strong>Benefícios</strong> (escolha conforme as regras e marque as perícias/poderes nas próximas etapas ou na ficha):
-                      </p>
-                      <ul>
-                        {originInfo.benefits.map((b) => (
-                          <li key={b}>{b}</li>
-                        ))}
-                      </ul>
-                    </>
+                    <Field label={`Benefícios: escolha ${originBenefitCount}`}>
+                      <div className={uiStyles.stack}>
+                        {[...(originInfo.skills ?? []).map((n) => `pericia:${n}`), ...(originInfo.powers ?? []).map((n) => `poder:${n}`)].map((key) => {
+                          const name = key.slice(key.indexOf(':') + 1);
+                          const isSkill = key.startsWith('pericia:');
+                          const skill = isSkill ? findByTitle(rules.contents, 'pericia', name.replace(/\s*\(.*\)$/, '')) : undefined;
+                          const cat = isSkill ? undefined : freePowerCategory(name);
+                          const pc = isSkill || cat ? undefined : originPowerContent(name);
+                          return (
+                            <div key={key}>
+                              <Checkbox
+                                label={`${name} (${isSkill ? 'perícia' : pc && pc.data.category === 'poderes-origem' ? `poder da origem: ${pc.title}` : 'poder'})`}
+                                checked={originPicks.includes(key)}
+                                onChange={(e) => {
+                                  setOriginPicks(e.target.checked ? [...originPicks, key] : originPicks.filter((x) => x !== key));
+                                  if (skill) toggleSkill(skill.entryId, e.target.checked);
+                                }}
+                              />
+                              {cat && originPicks.includes(key) && (
+                                <Select aria-label={name} value={originFreePower[name] ?? ''} onChange={(e) => setOriginFreePower({ ...originFreePower, [name]: e.target.value })}>
+                                  <option value="">— escolha —</option>
+                                  {rules.contents
+                                    .filter((x) => x.type === 'poder' && x.data.category === `poderes-${cat.toLowerCase()}`)
+                                    .map((x) => (
+                                      <option key={x.uid} value={x.uid}>
+                                        {x.title}
+                                      </option>
+                                    ))}
+                                </Select>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {!(originInfo.skills?.length || originInfo.powers?.length) && (
+                        <ul>
+                          {originInfo.benefits.map((b) => (
+                            <li key={b}>{b}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {(originInfo.skills?.length || originInfo.powers?.length) && originPicks.length !== originBenefitCount ? (
+                        <p className={s.warnText}>
+                          Selecionados {originPicks.length} de {originBenefitCount}.
+                        </p>
+                      ) : null}
+                    </Field>
                   )}
                 </>
               ) : (

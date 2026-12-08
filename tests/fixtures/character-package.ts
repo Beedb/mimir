@@ -44,6 +44,20 @@ export function characterTestPackage(): PackageInput {
         mechanics: { fields: { atributos: 'Força +1, Constituição +1, Carisma –1', deslocamento: 7, tamanho: 'Médio', habilidades: ['Pele Dura'] } },
       },
       {
+        id: 'povo-dual',
+        type: 'raca',
+        title: 'Povo Dual',
+        category: 'racas',
+        sections: [],
+        mechanics: {
+          fields: { atributos: 'Força +2 (Lado A); Destreza +2 (Lado B)', periciasEscolha: 2, bonusPericiasEscolha: 2, fontePericiasEscolha: 'Marca', escolhaContaComoTormenta: true },
+          modifiers: [
+            { target: 'pericias.mira', op: 'add', value: '2', condition: 'raca.variante == 0' },
+            { target: 'pericias.briga', op: 'add', value: '2', condition: 'raca.variante == 1' },
+          ],
+        },
+      },
+      {
         id: 'povo-livre',
         type: 'raca',
         title: 'Povo Livre',
@@ -79,7 +93,7 @@ export function characterTestPackage(): PackageInput {
         title: 'Andarilho',
         category: 'origens',
         sections: [],
-        mechanics: { fields: { itens: ['Mochila velha'], beneficios: ['Alerta (perícia)'] } },
+        mechanics: { fields: { itens: ['Mochila velha'], beneficios: ['Alerta (perícia)'], beneficiosPericias: ['Briga'], beneficiosPoderes: ['Base Teste', 'Truque Próprio'], poderOrigem: 'base-teste' } },
       },
       skill('briga', 'Briga', 'Força'),
       skill('mira', 'Mira', 'Destreza'),

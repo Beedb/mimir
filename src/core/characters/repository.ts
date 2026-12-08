@@ -159,6 +159,7 @@ const zCharacter = z
     progression: z.enum(['nivel', 'xp', 'marcos']).default('nivel'),
     milestones: z.array(z.object({ id: z.string(), text: z.string().max(1000), at: z.string() })).max(500).default([]),
     race: zRef.optional(),
+    raceVariant: z.number().int().min(0).max(20).optional(),
     origin: zRef.optional(),
     deity: zRef.optional(),
     subclass: zRef.optional(),

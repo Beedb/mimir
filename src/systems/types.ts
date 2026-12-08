@@ -209,7 +209,17 @@ export interface CharacterSupport {
   /** Fórmula ou valor do dinheiro inicial do nível. */
   startingMoney(rules: SystemRules, level: number): string | null;
   /** Itens e perícias sugeridos pela origem. */
-  originInfo(entry: Entry | undefined): { items: string[]; benefits: string[] };
+  originInfo(entry: Entry | undefined): {
+    items: string[];
+    benefits: string[];
+    /** Perícias e poderes que podem ser escolhidos como benefício (nomes). */
+    skills?: string[];
+    powers?: string[];
+    /** Id da entrada do poder próprio da origem. */
+    ownPower?: string;
+  };
+  /** Perícias à escolha que a raça bonifica (ex.: "+2 em duas perícias"). */
+  raceSkillChoice?(entry: Entry | undefined): { count: number; amount: number; source: string } | null;
   /** Nomes dos poderes concedidos pela divindade. */
   deityPowers(entry: Entry | undefined): string[];
   /** Habilidades de raça. */
