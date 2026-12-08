@@ -242,8 +242,57 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
   const setSituation = (key: string, label: string, value: number) =>
     update({ situations: { ...(c.situations ?? {}), [key]: value } }, value ? `${label}: ligada${value > 1 ? ` (${value})` : ''}` : `${label}: desligada`);
 
+  const setChoice = (ch: NonNullable<ComputedSheet['choices']>[number], value: string[]) =>
+    update(
+      { choices: { ...(c.choices ?? {}), [ch.key]: value } },
+      `${ch.label}: ${value.map((v) => ch.options.find((o) => o.id === v)?.label ?? v).join(', ') || 'nenhuma'}`,
+    );
+
   return (
     <div className={s.combat}>
+      {(sheet.choices?.length ?? 0) > 0 && (
+        <dl className={s.dcList} aria-label="Escolhas">
+          {sheet.choices!.map((ch) => (
+            <div key={ch.key} className={s.dcRow} title={ch.source}>
+              <dt>{ch.label}</dt>
+              <dd>
+                {ch.max === 1 ? (
+                  <Select aria-label={ch.label} value={ch.value[0] ?? ''} onChange={(e) => setChoice(ch, e.target.value ? [e.target.value] : [])}>
+                    <option value="">—</option>
+                    {ch.options.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <span className={s.situations} role="group" aria-label={`${ch.label} (até ${ch.max})`}>
+                    {ch.options.map((o) => {
+                      const on = ch.value.includes(o.id);
+                      return (
+                        <span key={o.id} className={cx(s.situation, on && s.situationOn)}>
+                          <button
+                            type="button"
+                            className={s.situationBtn}
+                            aria-pressed={on}
+                            disabled={!on && ch.value.length >= ch.max}
+                            onClick={() => setChoice(ch, on ? ch.value.filter((v) => v !== o.id) : [...ch.value, o.id])}
+                          >
+                            {o.label}
+                          </button>
+                        </span>
+                      );
+                    })}
+                    <span className={uiStyles.muted}>
+                      {ch.value.length}/{ch.max}
+                    </span>
+                  </span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {(sheet.situations?.length ?? 0) > 0 && (
         <div className={s.situations} role="group" aria-label="Situações">
           {sheet.situations!.map((st) => (
@@ -289,6 +338,14 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
               </span>
             ))}
           </dd>
+          {sheet.maneuver !== undefined && (
+            <div className={s.dcRow}>
+              <dt>Teste de manobra</dt>
+              <dd>
+                <strong aria-label={`Teste de manobra: ${signed(sheet.maneuver)}`}>{signed(sheet.maneuver)}</strong>
+              </dd>
+            </div>
+          )}
           {sheet.dcs.poison !== undefined && (
             <div className={s.dcRow}>
               <dt>CD dos venenos (Int)</dt>
@@ -328,7 +385,19 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
           <div className={s.chips} aria-label="Resistências">
             {sheet.resistances!.map((r) => (
               <Badge key={r.key} tone="accent" title={r.sources.join(', ')}>
-                {r.label} {signed(r.value)}
+                {r.key.startsWith('imune') ? r.label : `${r.label} ${r.key.startsWith('rd') ? r.value : signed(r.value)}`}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      )}
+      {(sheet.movements?.length ?? 0) > 0 && (
+        <div>
+          <strong>Deslocamentos especiais</strong>
+          <div className={s.chips} aria-label="Deslocamentos especiais">
+            {sheet.movements!.map((r) => (
+              <Badge key={r.key} title={r.sources.join(', ')}>
+                {r.label} {String(r.value).replace('.', ',')}m
               </Badge>
             ))}
           </div>
@@ -782,6 +851,22 @@ export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
               </NameLink>
               {sp.circle !== undefined && <span className={uiStyles.muted}> — {sp.circle}º círculo</span>}
               {sp.dc !== undefined && <span className={uiStyles.muted}> · CD {sp.dc}</span>}
+              {(sheet.spellMarks ?? []).map((mk) => {
+                const on = !!sp.marks?.includes(mk.key);
+                return (
+                  <Checkbox
+                    key={mk.key}
+                    label={mk.label}
+                    checked={on}
+                    onChange={(e) =>
+                      update(
+                        { spells: c.spells.map((x) => (x.id === sp.id ? { ...x, marks: e.target.checked ? [...(x.marks ?? []), mk.key] : (x.marks ?? []).filter((k) => k !== mk.key) } : x)) },
+                        `${sp.name}: ${mk.label} ${e.target.checked ? 'marcada' : 'desmarcada'}`,
+                      )
+                    }
+                  />
+                );
+              })}
             </span>
             {sp.cost !== null && res && (
               <Button size="sm" icon="spark" onClick={() => (sp.enhancements?.length ? setCasting({ sp, chosen: [] }) : cast(sp.name, sp.cost))}>

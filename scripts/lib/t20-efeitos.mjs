@@ -19,6 +19,30 @@ const pericias = (ids, value, condition) => ids.map((id) => add(`pericias.${id}`
 // "Este bônus aumenta em +1 para cada dois outros poderes da Tormenta que você possui."
 const TORMENTA = '1 + floor((poderes.tormenta - 1) / 2)';
 
+// Linhagens do feiticeiro (escolhas "linhagem" e "dragao" do arcanista; heranças pelos poderes Herança Aprimorada/Superior).
+const APR = 'possui.poder_arcanista_heranca_aprimorada > 0';
+const SUP = 'possui.poder_arcanista_heranca_superior > 0';
+const DRACO = 'escolha.linhagem_draconica > 0';
+const FEERICA = 'escolha.linhagem_feerica > 0';
+const RUBRA = 'escolha.linhagem_rubra > 0';
+const DANOS = [['acido', 'Acido'], ['eletricidade', 'Eletricidade'], ['fogo', 'Fogo'], ['frio', 'Frio']];
+const LINHAGENS = [
+  // Dracônica — Básica: Carisma nos PV iniciais e RD 5 ao tipo escolhido. Aprimorada: magias do tipo custam –1 PM.
+  // Superior: o dobro do Carisma nos PV iniciais e imunidade ao tipo escolhido.
+  add('pvMax', `atributos.car * if(${SUP}, 2, 1)`, DRACO),
+  ...DANOS.flatMap(([t, T]) => [
+    add(`resistencias.rd${T}`, 5, `${DRACO} and escolha.dragao_${t} > 0 and not(${SUP})`),
+    add(`resistencias.imune${T}`, 1, `${DRACO} and escolha.dragao_${t} > 0 and ${SUP}`),
+  ]),
+  add('custoMagia', -1, `${DRACO} and ${APR} and magia.marca.draconica > 0`),
+  // Feérica — Aprimorada: CD +2 e –1 PM em encantamento e ilusão. Superior: +2 em Carisma.
+  ...['encantamento', 'ilusao'].flatMap((e) => [add(`cdMagia.${e}`, 2, `${FEERICA} and ${APR}`), add(`custoMagia.${e}`, -1, `${FEERICA} and ${APR}`)]),
+  add('atributos.car', 2, `${FEERICA} and ${SUP}`),
+  // Rubra — Aprimorada: as magias escolhidas custam –1 PM. Superior: +4 PM por poder da Tormenta.
+  add('custoMagia', -1, `${RUBRA} and ${APR} and magia.marca.rubra > 0`),
+  add('pmMax', '4 * poderes.tormenta', `${RUBRA} and ${SUP}`),
+];
+
 export const EFEITOS = {
   // ---- Poderes de combate e destino
   'poder-esquiva': [add('defesa', 2), ...pericias(['reflexos'], 2)], // +2 na Defesa e Reflexos
@@ -47,7 +71,9 @@ export const EFEITOS = {
   // ---- Raças
   anao: [add('pvMax', 'nivel + 2')], // +3 PV no 1º nível e +1 por nível seguinte
   elfo: [add('pmMax', 'nivel'), ...pericias(['misticismo', 'percepcao'], 2)], // +1 PM por nível; +2 em Misticismo e Percepção
-  goblin: pericias(['fortitude'], 2), // +2 em Fortitude
+  goblin: [...pericias(['fortitude'], 2), add('deslocamentos.escalada', 'deslocamento')], // +2 em Fortitude; Espelunqueiro: escalada igual ao deslocamento terrestre
+  'sereia-tritao': [add('deslocamentos.natacao', 12)], // Transformação Anfíbia: natação 12m
+  'poder-anfibio': [add('deslocamentos.natacao', 'deslocamento')], // natação igual ao deslocamento terrestre
   hynne: [...pericias(['enganacao'], 2), add('dano.passo', 1, 'arma.arremesso or arma.funda')], // +2 em Enganação; Arremessador: funda ou arma de arremesso, dano um passo maior
   minotauro: [add('defesa', 1)], // +1 na Defesa
   // ---- Poderes de classe (só os permanentes ou com condição que a ficha avalia)
@@ -136,7 +162,11 @@ export const EFEITOS = {
   // ---- Habilidades fixas de classe
   // Magias: "você soma seu atributo-chave no seu total de PM" (arcanista: o atributo do Caminho).
   // Alta Arcana (20º): custo das magias arcanas reduzido à metade.
-  arcanista: [add('pmMax', 'chave.arcanista'), add('custoMagia.metade', 1, 'niveis.arcanista >= 20')],
+  arcanista: [
+    add('pmMax', 'chave.arcanista'),
+    add('custoMagia.metade', 1, 'niveis.arcanista >= 20 and not(magia.divina)'),
+    ...LINHAGENS,
+  ],
   // Artista Completo (20º): sob efeito da Inspiração, custo das habilidades de bardo (incluindo magias) à metade.
   bardo: [add('pmMax', 'atributos.car'), add('custoMagia.metade', 1, 'niveis.bardo >= 20 and situacao.inspiracao > 0')],
   clerigo: [add('pmMax', 'atributos.sab')],
@@ -193,6 +223,42 @@ export const ESCOLHAS_PODER = {
     escolhaRotulo: 'Escola',
   },
 };
+/**
+ * Campos de assuntos (classes, poderes): escolhas permanentes "chave|Rótulo|op:Rótulo,…|nível|condição|quantidade",
+ * perícias treinadas por condição, marcas de magia e o que conta como poder da Tormenta.
+ */
+export const CAMPOS = {
+  arcanista: {
+    escolhasClasse: [
+      'caminho|Caminho do arcanista|bruxo:Bruxo,feiticeiro:Feiticeiro,mago:Mago|1',
+      'linhagem|Linhagem sobrenatural|draconica:Dracônica,feerica:Feérica,rubra:Rubra|1|escolha.caminho_feiticeiro > 0',
+      'dragao|Tipo de dano da Linhagem Dracônica|acido:Ácido,eletricidade:Eletricidade,fogo:Fogo,frio:Frio|1|escolha.linhagem_draconica > 0',
+    ],
+    // Bruxo e Mago: Inteligência; Feiticeiro: Carisma.
+    atributoChaveEscolha: 'caminho|bruxo:Inteligência,mago:Inteligência,feiticeiro:Carisma',
+    // Feérica Básica: "Você se torna treinado em Enganação".
+    periciasTreinadas: ['enganacao|escolha.linhagem_feerica > 0'],
+    // Heranças da Linhagem Rubra: "Esta herança conta como um poder da Tormenta".
+    contaComoTormenta: 'escolha.linhagem_rubra * (possui.poder_arcanista_heranca_aprimorada + possui.poder_arcanista_heranca_superior)',
+    marcasMagia: [
+      'rubra|Escolhida da Linhagem Rubra (–1 PM)|escolha.linhagem_rubra > 0 and possui.poder_arcanista_heranca_aprimorada > 0',
+      'draconica|Do tipo da Linhagem Dracônica (–1 PM)|escolha.linhagem_draconica > 0 and possui.poder_arcanista_heranca_aprimorada > 0',
+    ],
+  },
+  // Caminho do Cavaleiro (5º): Bastião ou Montaria.
+  cavaleiro: { escolhasClasse: ['caminhoCavaleiro|Caminho do Cavaleiro|bastiao:Bastião,montaria:Montaria|5'] },
+  // Bênção da Justiça (5º): égide sagrada ou montaria sagrada.
+  paladino: { escolhasClasse: ['bencao|Bênção da Justiça|egide:Égide Sagrada,montaria:Montaria Sagrada|5'] },
+  // Especialista: "Escolha um número de perícias treinadas igual a sua Inteligência … (mínimo 1)".
+  ladino: { escolhasClasse: ['especialista|Perícias de Especialista|@treinadas|1||max(1, atributos.int)'] },
+  'poder-druida-forma-selvagem': {
+    escolhasClasse: ['formaVelozBeneficio|Benefício da Forma Veloz|corrida:Deslocamento,escalada:Escalada,natacao:Natação,voo:Voo (superior)'],
+  },
+};
+
+/** Tabela 1-21: modificador de Furtividade/Manobras por tamanho. */
+export const TAMANHOS = { 'Minúsculo': [5, -5], Pequeno: [2, -2], Grande: [-2, 2], Enorme: [-5, 5], Colossal: [-10, 10] };
+
 export const AUMENTO_ATRIBUTO = /-aumento-de-atributo$/; // "Você recebe +1 em um atributo."
 
 export const ESCOLHAS_RACA = {
@@ -248,12 +314,13 @@ export const SITUACOES = {
   // Golpe Divino: soma Carisma no ataque e +1d8 no dano corpo a corpo; a cada quatro níveis, +1 PM para +1d8.
   // Aura Sagrada (3º): soma Carisma nos testes de resistência. Égide Sagrada (Bênção da Justiça, 5º): Carisma na Defesa.
   // Vingador Sagrado (20º): redução de dano 20 e o Golpe Divino causa mais dois dados de dano.
-  paladino: sit(['golpeDivino|Golpe Divino|floor(niveis.paladino / 4) + 1|1', 'auraSagrada|Aura Sagrada|1|3', 'egide|Égide Sagrada|1|5', 'vingador|Vingador Sagrado|1|20'], [
+  paladino: sit(['golpeDivino|Golpe Divino|floor(niveis.paladino / 4) + 1|1', 'auraSagrada|Aura Sagrada|1|3', 'egide|Égide Sagrada|1|5||escolha.bencao_egide > 0', 'vingador|Vingador Sagrado|1|20'], [
     add('ataque', 'atributos.car', melee('golpeDivino')),
     add('dano.d8', 'situacao.golpeDivino + if(situacao.vingador > 0, 2, 0)', melee('golpeDivino')),
     ...pericias(RES, 'atributos.car', on('auraSagrada')),
     add('defesa', 'atributos.car', on('egide')),
     add('resistencias.rd', 20, on('vingador')),
+    add('deslocamentos.voo', 18, on('vingador')), // deslocamento de voo 18m
   ]),
   // Ataque Especial: +4 no ataque ou no dano; a cada quatro níveis, +1 PM para +4.
   guerreiro: sit(['especialAtaque|Ataque Especial (ataque)|floor(niveis.guerreiro / 4) + 1|1', 'especialDano|Ataque Especial (dano)|floor(niveis.guerreiro / 4) + 1|1'], [
@@ -263,13 +330,13 @@ export const SITUACOES = {
   // Baluarte: +2 na Defesa e nos testes de resistência; a cada quatro níveis, +1 PM para +2.
   // Duelo (2º): +2 em ataque e dano contra o oponente escolhido; a cada cinco níveis, +1 PM para +1.
   // Caminho do Cavaleiro (5º): Bastião (RD 5 de armadura pesada) ou Montaria (+5 em Adestramento e Cavalgar com o cavalo).
-  cavaleiro: sit(['baluarte|Baluarte|floor(niveis.cavaleiro / 4) + 1|1', 'duelo|Duelo (oponente escolhido)|floor(niveis.cavaleiro / 5) + 1|2', 'bastiao|Caminho: Bastião|1|5', 'montaria|Caminho: Montaria (com o cavalo)|1|5'], [
+  cavaleiro: sit(['baluarte|Baluarte|floor(niveis.cavaleiro / 4) + 1|1', 'duelo|Duelo (oponente escolhido)|floor(niveis.cavaleiro / 5) + 1|2'], [
     add('defesa', '2 * situacao.baluarte', on('baluarte')),
     ...pericias(RES, '2 * situacao.baluarte', on('baluarte')),
     add('ataque', '1 + situacao.duelo', on('duelo')),
     add('dano', '1 + situacao.duelo', on('duelo')),
-    add('resistencias.rd', 5, 'situacao.bastiao > 0 and equipamento.armaduraPesada'),
-    ...pericias(['adestramento', 'cavalgar'], 5, on('montaria')),
+    add('resistencias.rd', 5, 'escolha.caminhoCavaleiro_bastiao > 0 and equipamento.armaduraPesada'),
+    ...pericias(['adestramento', 'cavalgar'], 5, 'escolha.caminhoCavaleiro_montaria > 0'),
   ]),
   // Força da Natureza (20º): os bônus dobram em terrenos naturais (efeito na entrada da classe).
   druida: sit(['terrenoNatural|Em terreno natural|1|20'], []),
@@ -334,7 +401,17 @@ export const SITUACOES = {
   'poder-lutador-chave': sit(['agarrando|Agarrando (manobra para dano)'], [add('dano.passo', 1, desarmado('agarrando'))]),
   // ---- Formas de animal (equipamento desaparece: a ficha esconde os ataques com armas)
   // Forma Selvagem: intensidade 1 = básica, 2 = aprimorada, 3 = superior (conforme os poderes possuídos).
-  'poder-druida-forma-selvagem': sit(FORMAS.map(([k, l]) => `${k}|${l}|${TIER_MAX}|0|semArmas`), [
+  // Forma Ágil: "Se atacar com ambas, sofre –2 em todos os testes de ataque até o seu próximo turno."
+  // Forma Veloz: o benefício (deslocamento, escalada, natação ou voo) vem da escolha formaVelozBeneficio.
+  // Tamanho: Grande/Enorme +2/+5 em manobras; Pequeno/Minúsculo –2/–5.
+  'poder-druida-forma-selvagem': sit([...FORMAS.map(([k, l]) => `${k}|${l}|${TIER_MAX}|0|semArmas`), 'formaAgilDuas|Forma Ágil: atacou com as duas armas'], [
+    add('ataque', -2, 'situacao.formaAgilDuas > 0 and situacao.formaAgil > 0'),
+    ...tier('formaAgil', 'manobra', 0, 2, 2), ...tier('formaFeroz', 'manobra', 0, 2, 5), ...tier('formaResistente', 'manobra', 0, 2, 5), ...tier('formaSorrateira', 'manobra', -2, -5, -5),
+    ...tier('formaSorrateira', 'deslocamentos.voo', 0, 0, 18),
+    add('deslocamento', 'if(situacao.formaVeloz >= 2, 18, 15) - raca.deslocamento', 'situacao.formaVeloz > 0 and escolha.formaVelozBeneficio_corrida > 0'),
+    add('deslocamentos.escalada', 'if(situacao.formaVeloz >= 2, 12, 9)', 'situacao.formaVeloz > 0 and escolha.formaVelozBeneficio_escalada > 0'),
+    add('deslocamentos.natacao', 'if(situacao.formaVeloz >= 3, 18, if(situacao.formaVeloz == 2, 12, 9))', 'situacao.formaVeloz > 0 and escolha.formaVelozBeneficio_natacao > 0'),
+    add('deslocamentos.voo', 24, 'situacao.formaVeloz >= 3 and escolha.formaVelozBeneficio_voo > 0'),
     ...tier('formaAgil', 'atributos.des', 2, 4, 6), ...tier('formaAgil', 'deslocamento', 0, 3, 6), ...tier('formaAgil', 'pericias.furtividade', 0, -2, -2),
     ...tier('formaFeroz', 'atributos.for', 3, 5, 10), ...tier('formaFeroz', 'defesa', 2, 4, 6), ...tier('formaFeroz', 'pericias.furtividade', 0, -2, -5),
     ...tier('formaResistente', 'defesa', 5, 8, 10), ...tier('formaResistente', 'resistencias.rd', 5, 8, 10), ...tier('formaResistente', 'atributos.for', 0, 3, 5), ...tier('formaResistente', 'pericias.furtividade', 0, -2, -5),
@@ -342,7 +419,9 @@ export const SITUACOES = {
     ...tier('formaVeloz', 'atributos.des', 2, 4, 6),
   ]),
   // Forma de Macaco: tamanho Minúsculo (+5 em Furtividade); o equipamento desaparece.
-  'poder-forma-de-macaco': sit(['formaMacaco|Forma de Macaco|1|0|semArmas'], pericias(['furtividade'], 5, on('formaMacaco'))),
+  'poder-forma-de-macaco': sit(['formaMacaco|Forma de Macaco|1|0|semArmas'], [...pericias(['furtividade'], 5, on('formaMacaco')), add('manobra', -5, on('formaMacaco'))]),
+  // Asas Insetoides: 1 PM para voo 9m, +1,5m para cada outro poder da Tormenta.
+  'poder-asas-insetoides': sit(['asasInsetoides|Asas Insetoides (1 PM)'], [add('deslocamentos.voo', '9 + 1.5 * (poderes.tormenta - 1)', on('asasInsetoides'))]),
   'poder-cacador-escaramuca': sit(['escaramuca|Escaramuça (moveu 6m+)'], [add('defesa', 2, on('escaramuca')), ...pericias(['reflexos'], 2, on('escaramuca')), add('dano.d8', 1, on('escaramuca'))]),
   // Escaramuça Superior: os bônus aumentam para +5 e +1d12.
   'poder-cacador-escaramuca-superior': sit([], [add('defesa', 3, on('escaramuca')), ...pericias(['reflexos'], 3, on('escaramuca')), add('dano.d8', -1, on('escaramuca')), add('dano.d12', 1, on('escaramuca'))]),

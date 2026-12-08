@@ -39,7 +39,9 @@ custo de aprimoramentos de magias.
   calculados na ficha; na v1.11.0, ataques desarmados e armas naturais, formas do druida, Golpe Pessoal,
   armas adaptáveis/de arremesso e CD de venenos e por escola; na v1.12.0, habilidades fixas das classes (PM do
   atributo-chave, Instinto Selvagem, RD do bárbaro, Esquiva Sagaz, Autoconfiança, Duelo, Explorador, Aura e Égide
-  Sagradas, capacidades de 20º nível) e custo das magias. Detalhes e o que ficou de fora em `pendencias.md`.
+  Sagradas, capacidades de 20º nível) e custo das magias; na v1.13.0, escolhas permanentes (caminho, linhagens do
+  feiticeiro, Caminho do Cavaleiro, Bênção da Justiça, Especialista), marcas de magia, deslocamentos especiais,
+  tamanho e teste de manobra. Detalhes e o que ficou de fora em `pendencias.md`.
 
 ### C. Material para os jogadores
 Exportar uma "visão do jogador" autossuficiente (mapa público, fichas, handouts, resumo de sessões) como

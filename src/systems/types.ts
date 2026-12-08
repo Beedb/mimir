@@ -143,6 +143,8 @@ export interface SheetSpell {
   enhancements?: { cost: number; text: string }[];
   /** CD para resistir à magia (quando ela pede teste de resistência). */
   dc?: number;
+  /** Marcas postas pelo jogador (ex.: magia escolhida da Linhagem Rubra). */
+  marks?: string[];
 }
 
 export interface SheetIssue extends ValidationIssue {
@@ -176,9 +178,27 @@ export interface ComputedSheet {
   situations?: SheetSituation[];
   /** Bônus em testes de resistência contra efeitos específicos (medo, veneno, magia…). */
   resistances?: SheetResistance[];
+  /** Deslocamentos especiais (voo, natação, escalada…), em metros. */
+  movements?: SheetResistance[];
+  /** Bônus do teste de manobra de combate (Luta + tamanho e outros). */
+  maneuver?: number;
+  /** Escolhas permanentes (caminho, linhagem…). */
+  choices?: SheetChoice[];
+  /** Marcas que o jogador pode pôr nas magias. */
+  spellMarks?: { key: string; label: string; source: string }[];
   /** Classes de dificuldade dos efeitos do personagem. */
   dcs?: SheetDcs;
   strikes?: SheetStrike[];
+}
+
+export interface SheetChoice {
+  key: string;
+  label: string;
+  options: { id: string; label: string }[];
+  /** Quantas opções podem ser marcadas (1 = escolha única). */
+  max: number;
+  value: string[];
+  source: string;
 }
 
 export interface SheetResistance {

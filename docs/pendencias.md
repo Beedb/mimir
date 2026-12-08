@@ -64,12 +64,24 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   Especialização em Armadura; Encontrar Fraqueza; Autoconfiança; Aura Sagrada, Égide Sagrada e Vingador
   Sagrado; Força da Natureza. Custo das magias: `custoMagia` e `custoMagia.<escola>` (reduções não somam, vale a
   maior; mínimo 1 PM) e `custoMagia.metade` (Alta Arcana, Artista Completo com Inspiração; arredonda para
-  baixo) — Mestre em Escola pergunta a escola ao subir de nível. Ficam só no texto: efeitos do Golpe Pessoal
-  sem número (Amplo, Atordoante…), linhagens do feiticeiro (Dracônica, Feérica, Rubra), Especialista e A Pessoa
-  Certa para o Trabalho do ladino (dependem das perícias escolhidas), Alta Arcana só em magias arcanas (a ficha
-  reduz todas), habilidades sem número fixo (Evasão, Durão, Ataque Extra, Resoluto, Panache, Cura pelas Mãos,
-  Mão da Divindade…), deslocamentos especiais das formas e do Vingador Sagrado (voo, escalada, natação),
-  tamanho em manobras e o –2 por atacar com as duas armas naturais da Forma Ágil.
+  baixo) — Mestre em Escola pergunta a escola ao subir de nível; Alta Arcana não reduz magias divinas (contexto
+  `magia.arcana/divina/universal`). Escolhas permanentes na ficha (campo `escolhasClasse`
+  "chave|Rótulo|op:Rótulo,…|nível|condição|quantidade", contexto `escolha.<chave>_<opção>`, "@treinadas" = perícias
+  treinadas): Caminho do arcanista (fixa o atributo-chave, `atributoChaveEscolha`), linhagem do feiticeiro e tipo
+  de dano dracônico, Caminho do Cavaleiro, Bênção da Justiça, perícias de Especialista, benefício da Forma Veloz.
+  Linhagens: Dracônica (Carisma nos PV, RD 5 / imunidade ao tipo, –1 PM nas magias marcadas do tipo), Feérica
+  (treinado em Enganação via `periciasTreinadas`, CD +2 e –1 PM em encantamento/ilusão, Carisma +2) e Rubra
+  (heranças contam como poderes da Tormenta via `contaComoTormenta`, –1 PM nas magias marcadas, +4 PM por poder
+  da Tormenta). Marcas de magia (`marcasMagia`, contexto `magia.marca.<chave>`) são caixas em cada magia.
+  Especialista e A Pessoa Certa para o Trabalho são botões. Deslocamentos especiais (`deslocamentos.voo/natacao/
+  escalada`, vale o maior): goblin, sereia/tritão, Anfíbio, Asas Insetoides, Forma Veloz/Sorrateira, Vingador
+  Sagrado. Tamanho da raça (Tabela 1-21) em Furtividade e no teste de manobra (fórmula `bonusManobra` + alvo
+  `manobra`), e nas formas do druida; –2 da Forma Ágil com as duas armas é botão. Tudo o que o pacote declara
+  (poderes, situações, escolhas, marcas, campos de arma) começa em zero, então condições funcionam também com
+  "variável ausente = erro". Ficam só no texto: efeitos do Golpe Pessoal sem número (Amplo, Atordoante…),
+  habilidades sem número para a ficha (Evasão, Durão, Ataque Extra, Resoluto, Panache, Cura pelas Mãos, Mão da
+  Divindade…), o +1 de dano por dado da Dracônica Aprimorada e os PM temporários da Superior, o "pairar" da
+  sílfide e a redução de custo à metade aplicada antes dos aprimoramentos escolhidos ao lançar.
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas

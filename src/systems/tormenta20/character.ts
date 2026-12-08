@@ -20,6 +20,7 @@ import type {
   SheetAttack,
   SheetDcs,
   SheetIssue,
+  SheetChoice,
   SheetResistance,
   SheetSkill,
   SheetSituation,
@@ -28,7 +29,7 @@ import type {
 } from '../types';
 
 /** Fórmulas avaliadas por item (perícia, arma, magia) — fora do cálculo global. */
-const PER_ITEM = new Set(['valorPericia', 'bonusAtaque', 'bonusDano', 'custoMagia', 'cdEfeito']);
+const PER_ITEM = new Set(['valorPericia', 'bonusAtaque', 'bonusDano', 'custoMagia', 'cdEfeito', 'bonusManobra']);
 
 /** Rótulos das resistências específicas (alvo "resistencias.<chave>"). */
 const RESIST_LABELS: Record<string, string> = {
@@ -42,7 +43,18 @@ const RESIST_LABELS: Record<string, string> = {
   danoPsiquico: 'Dano psíquico',
   doenca: 'Doenças',
   rd: 'Redução de dano',
+  rdAcido: 'RD a ácido',
+  rdEletricidade: 'RD a eletricidade',
+  rdFogo: 'RD a fogo',
+  rdFrio: 'RD a frio',
+  imuneAcido: 'Imune a ácido',
+  imuneEletricidade: 'Imune a eletricidade',
+  imuneFogo: 'Imune a fogo',
+  imuneFrio: 'Imune a frio',
 };
+
+/** Deslocamentos especiais (alvo "deslocamentos.<tipo>", em metros). */
+const MOVE_LABELS: Record<string, string> = { voo: 'Voo', natacao: 'Natação', escalada: 'Escalada', escavacao: 'Escavação' };
 
 const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
 
@@ -286,11 +298,25 @@ function computeT20Sheet(
 
   // Níveis por classe (id da classe no pacote) e poderes possuídos (id com "_" no lugar de "-").
   const niveis = Object.fromEntries(c.classes.map((cl) => [cl.uid.slice(cl.uid.indexOf(':') + 1), cl.levels]));
+  // Tudo o que o pacote declara começa em zero (poderes, situações, escolhas, marcas de magia), para que as condições
+  // possam citar o que o personagem não tem mesmo com "variável ausente = erro".
+  const declaredZero = { possui: {} as Record<string, number>, situacao: {} as Record<string, number>, escolha: {} as Record<string, number>, marca: {} as Record<string, number> };
+  for (const x of rules.contents) {
+    declaredZero.possui[x.entryId.replace(/-/g, '_')] = 0;
+    const f = fieldsOf(x.data);
+    for (const raw of list(f.situacoes)) declaredZero.situacao[raw.split('|')[0]!.trim()] = 0;
+    for (const raw of list(f.marcasMagia)) declaredZero.marca[raw.split('|')[0]!.trim()] = 0;
+    for (const raw of list(f.escolhasClasse)) {
+      const [key = '', , opts = ''] = raw.split('|').map((y) => y.trim());
+      const ids = opts === '@treinadas' ? rules.contents.filter((y) => y.type === 'pericia').map((y) => y.entryId) : opts.split(',').map((o) => o.split(':')[0]!.trim());
+      for (const id of ids) if (id) declaredZero.escolha[`${key}_${id}`] = 0;
+    }
+  }
   const possui = c.abilities.reduce<Record<string, number>>((acc, a) => {
     const id = a.uid ? findContent(rules, a.uid)?.entryId : undefined;
     if (id) acc[id.replace(/-/g, '_')] = (acc[id.replace(/-/g, '_')] ?? 0) + 1;
     return acc;
-  }, {});
+  }, { ...declaredZero.possui });
   const classEntries: Entry[] = c.classes.map((cl) => findContent(rules, cl.uid)?.data).filter((e): e is Entry => !!e);
   // Equipamento vestido.
   let armadura = 0;
@@ -310,15 +336,57 @@ function computeT20Sheet(
     penalidade += Number(f.penalidade) || 0;
   }
 
-  // Situações declaradas pelos assuntos do personagem ("chave|Rótulo|máximo|nível mínimo na classe").
+  // Assuntos do personagem (raça, origem, divindade, classes com o nível nela, habilidades).
+  const ownEntries: { e: Entry | undefined; source: string; classLevel?: number }[] = [
+    { e: raceEntry, source: c.race?.name ?? 'Raça' },
+    { e: findContent(rules, c.origin?.uid)?.data, source: c.origin?.name ?? 'Origem' },
+    { e: findContent(rules, c.deity?.uid)?.data, source: c.deity?.name ?? 'Divindade' },
+    ...c.classes.map((cl) => ({ e: findContent(rules, cl.uid)?.data, source: cl.name, classLevel: cl.levels })),
+    ...[...new Set(c.abilities.map((a) => a.uid).filter((u): u is string => !!u))].map((uid) => ({ e: findContent(rules, uid)?.data, source: c.abilities.find((a) => a.uid === uid)!.name })),
+  ];
+
+  // Escolhas permanentes ("chave|Rótulo|op:Rótulo,…|nível mínimo na classe|condição|quantidade"): caminho do arcanista,
+  // linhagem, Caminho do Cavaleiro… "@treinadas" oferece as perícias treinadas. Contexto: escolha.<chave>_<opção> = 1.
+  const escolha: Record<string, number> = { ...declaredZero.escolha };
+  const choices: SheetChoice[] = [];
+  const skillTitles = new Map(rules.contents.filter((x) => x.type === 'pericia').map((x) => [x.entryId, x.title]));
+  const choiceCtx = () => ({ nivel: level, atributos, niveis, possui, escolha });
+  for (const { e, source, classLevel } of ownEntries) {
+    for (const raw of list(fieldsOf(e).escolhasClasse)) {
+      const [key = '', label = key, opts = '', minLevel = '0', cond = '', count = ''] = raw.split('|').map((x) => x.trim());
+      if (!key || choices.some((x) => x.key === key)) continue;
+      const options =
+        opts === '@treinadas'
+          ? Object.entries(c.skills)
+              .filter(([, v]) => v.trained)
+              .map(([id]) => ({ id, label: skillTitles.get(id) ?? id }))
+          : opts
+              .split(',')
+              .map((o) => {
+                const [id = '', l = id] = o.split(':').map((x) => x.trim());
+                return { id, label: l };
+              })
+              .filter((o) => o.id);
+      for (const o of options) escolha[`${key}_${o.id}`] ??= 0;
+      if (classLevel !== undefined && classLevel < (Number(minLevel) || 0)) continue;
+      if (cond && !safeEval(cond, choiceCtx(), `condição de ${label}`)) continue;
+      const max = count ? Math.max(1, Math.floor(safeEval(count, choiceCtx(), `quantidade de ${label}`))) : 1;
+      const value = (c.choices?.[key] ?? []).filter((v) => options.some((o) => o.id === v)).slice(0, max);
+      for (const v of value) escolha[`${key}_${v}`] = 1;
+      choices.push({ key, label, options, max, value, source });
+    }
+  }
+
+  // Situações declaradas pelos assuntos do personagem ("chave|Rótulo|máximo|nível mínimo na classe|marcas|condição").
   const situations: SheetSituation[] = [];
   // Situações em que o equipamento desaparece (formas de animal): os ataques com armas somem.
   const unarmedSituations = new Set<string>();
   const declare = (e: Entry | undefined, source: string, classLevel?: number) => {
     for (const raw of list(fieldsOf(e).situacoes)) {
-      const [key = '', label = key, maxExpr = '1', minLevel = '0', flags = ''] = raw.split('|').map((x) => x.trim());
+      const [key = '', label = key, maxExpr = '1', minLevel = '0', flags = '', cond = ''] = raw.split('|').map((x) => x.trim());
       if (!key || situations.some((s) => s.key === key)) continue;
       if (classLevel !== undefined && classLevel < (Number(minLevel) || 0)) continue;
+      if (cond && !safeEval(cond, choiceCtx(), `condição de ${label}`)) continue;
       situations.push({ key, label, max: Number.NaN, value: 0, source, ...{ maxExpr } } as SheetSituation & { maxExpr: string });
       if (flags.split(',').includes('semArmas')) unarmedSituations.add(key);
     }
@@ -330,7 +398,7 @@ function computeT20Sheet(
   for (const a of c.abilities) if (a.uid) declare(findContent(rules, a.uid)?.data, a.name);
   for (const it of c.inventory) if (it.equipped && it.uid) declare(findContent(rules, it.uid)?.data, it.name);
   for (const s of situations as (SheetSituation & { maxExpr: string })[]) {
-    s.max = Math.max(1, Math.floor(safeEval(s.maxExpr, { nivel: level, atributos, niveis, possui }, `máximo de ${s.label}`)) || 1);
+    s.max = Math.max(1, Math.floor(safeEval(s.maxExpr, choiceCtx(), `máximo de ${s.label}`)) || 1);
     s.value = Math.max(0, Math.min(s.max, Math.floor(c.situations?.[s.key] ?? 0)));
     delete (s as Partial<typeof s>).maxExpr;
   }
@@ -360,7 +428,7 @@ function computeT20Sheet(
   for (const m of modifiers.splice(0).flatMap((m) => (m.target === 'pericias.*' ? allSkillIds.map((id) => ({ ...m, target: `pericias.${id}` })) : [m]))) modifiers.push(m);
 
   // Atributos alterados por efeitos (ex.: Forma Selvagem): alvo "atributos.<id>", antes de PV, PM e perícias.
-  const attrCtx: EvalContext = { nivel: level, atributos: { ...atributos }, niveis, possui, situacao: Object.fromEntries(situations.map((x) => [x.key, x.value])) };
+  const attrCtx: EvalContext = { nivel: level, atributos: { ...atributos }, niveis, possui, escolha, situacao: { ...declaredZero.situacao, ...Object.fromEntries(situations.map((x) => [x.key, x.value])) } };
   for (const m of modifiers) {
     const id = m.target.startsWith('atributos.') ? m.target.slice('atributos.'.length) : '';
     const a = attributes.find((x) => x.id === id);
@@ -378,6 +446,13 @@ function computeT20Sheet(
       .map((n) => attributeIdFromName(attrs, n))
       .filter((x): x is string => !!x);
     if (!options.length) return undefined;
+    // Atributo-chave definido por uma escolha ("caminho|bruxo:Inteligência,feiticeiro:Carisma").
+    const [byKey = '', byOpts = ''] = str(fieldsOf(findContent(rules, classUid)?.data).atributoChaveEscolha).split('|');
+    for (const o of byOpts.split(',')) {
+      const [opt = '', name = ''] = o.split(':').map((x) => x.trim());
+      const id = attributeIdFromName(attrs, name);
+      if (opt && id && escolha[`${byKey.trim()}_${opt}`]) return { attr: id, options: [id] };
+    }
     const chosen = c.keyAttributes?.[classUid];
     return { attr: chosen && options.includes(chosen) ? chosen : options[0]!, options: [...new Set(options)] };
   };
@@ -422,12 +497,14 @@ function computeT20Sheet(
   const context: EvalContext = {
     nivel: level,
     atributos,
-    situacao: Object.fromEntries(situations.map((s) => [s.key, s.value])),
+    situacao: { ...declaredZero.situacao, ...Object.fromEntries(situations.map((s) => [s.key, s.value])) },
     classe: { pvIniciais, pvSubsequentes, pmTotal },
     raca: { deslocamento: Number(raceFields.deslocamento) || 0, variante: c.raceVariant ?? 0 },
     equipamento: { armadura, escudo, armaduraPesada, penalidade },
     // Níveis em cada classe, pela id da classe no pacote (ex.: niveis.arcanista).
     niveis,
+    // Escolhas permanentes (ex.: escolha.linhagem_draconica).
+    escolha,
     // Valor do atributo-chave de cada classe que lança magias (ex.: chave.arcanista).
     chave,
     // Quantidade de poderes por categoria do pacote (ex.: poderes da Tormenta escalam com isso).
@@ -437,27 +514,36 @@ function computeT20Sheet(
       tormenta:
         c.abilities.filter((a) => a.uid && findContent(rules, a.uid)?.data.category === 'poderes-tormenta').length +
         // Bônus de perícia escolhidos que "contam como um poder da Tormenta" (ex.: Deformidade do lefou).
-        (raceFields.escolhaContaComoTormenta ? new Set(c.modifiers.filter((m) => m.source === raceChoiceSource(raceFields, c.race?.name)).map((m) => m.target)).size : 0),
+        (raceFields.escolhaContaComoTormenta ? new Set(c.modifiers.filter((m) => m.source === raceChoiceSource(raceFields, c.race?.name)).map((m) => m.target)).size : 0) +
+        // Habilidades que "contam como um poder da Tormenta" (campo contaComoTormenta, ex.: heranças da Linhagem Rubra).
+        ownEntries.reduce((sum, x) => sum + safeEval(fieldsOf(x.e).contaComoTormenta, choiceCtx(), 'poderes da Tormenta'), 0),
     },
   };
 
 
   const globalFormulas = Object.fromEntries(Object.entries(formulas).filter(([k]) => !PER_ITEM.has(k)));
   // Alvos avaliados fora do cálculo global: por arma (ataque, dano, crítico), resistências e CD de magias.
-  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t.startsWith('custoMagia') || t === 'cdVeneno' || t.startsWith('atributos.');
+  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t.startsWith('custoMagia') || t === 'cdVeneno' || t === 'manobra' || t.startsWith('deslocamentos.') || t.startsWith('atributos.');
   const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && !isAttackTarget(m.target));
   const globalOverrides = Object.fromEntries(Object.entries(c.overrides).filter(([k]) => !k.startsWith('pericias.')));
-  const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides });
+  const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides, missing });
   for (const e of derived.errors) issues.push({ id: `formula:${e.key}`, state: 'warning', message: `Fórmula "${e.key}": ${e.message}` });
   const ctx: EvalContext = { ...context, ...derived.values };
 
   // Perícias.
   const skillEntries = rules.contents.filter((x) => x.type === 'pericia');
+  // Perícias treinadas por habilidades (campo periciasTreinadas "id|condição", ex.: Linhagem Feérica → Enganação).
+  const trainedBy = new Set<string>();
+  for (const { e } of ownEntries)
+    for (const raw of list(fieldsOf(e).periciasTreinadas)) {
+      const [id = '', cond = ''] = raw.split('|').map((x) => x.trim());
+      if (id && (!cond || safeEval(cond, ctx, `perícia treinada ${id}`))) trainedBy.add(id);
+    }
   const baseSkills = skillEntries.map((se) => {
     const f = fieldsOf(se.data);
     const attr = attributeIdFromName(attrs, str(f.atributo)) ?? '';
     const own = c.skills[se.entryId];
-    const trained = !!own?.trained;
+    const trained = !!own?.trained || trainedBy.has(se.entryId);
     const other = own?.other ?? 0;
     const pctx = { ...ctx, pericia: { atributo: atributos[attr] ?? 0, treinada: trained, armadura: !!f.penalidadeArmadura, outros: other } };
     const total = formulas.valorPericia ? safeEval(formulas.valorPericia, pctx, `perícia ${se.title}`) : NaN;
@@ -480,7 +566,9 @@ function computeT20Sheet(
     formulas: Object.fromEntries(baseSkills.filter((s) => Number.isFinite(s.total)).map((s) => [`pericias.${s.id}`, String(s.total)])),
     modifiers: modifiers.filter((m) => m.target.startsWith('pericias.')).map((m) => ({ ...m, value: m.value, condition: m.condition })),
     overrides: Object.fromEntries(Object.entries(c.overrides).filter(([k]) => k.startsWith('pericias.'))),
+    missing,
   });
+  for (const e of skillPass.errors) issues.push({ id: `formula:${e.key}`, state: 'warning', message: `Perícia "${e.key}": ${e.message}` });
   const skills = baseSkills.map((s) => ({ ...s, total: skillPass.values[`pericias.${s.id}`] ?? s.total }));
   for (const [k, b] of Object.entries(skillPass.breakdown)) derived.breakdown[k] = b;
   const pericias = Object.fromEntries(skills.map((s) => [s.id, Number.isFinite(s.total) ? s.total : 0]));
@@ -518,8 +606,14 @@ function computeT20Sheet(
     arma: Record<string, boolean>;
     golpe?: Record<string, number>;
   }
+  // Campos verdadeiro/falso das armas do pacote (funda, adaptavel…) começam falsos em todo ataque.
+  const weaponBoolZero = Object.fromEntries(
+    rules.contents
+      .filter((x) => x.type === 'arma')
+      .flatMap((x) => Object.entries(fieldsOf(x.data)).filter(([, v]) => typeof v === 'boolean').map(([k]) => [k, false])),
+  );
   const buildAttack = (sp: AttackSpec): SheetAttack => {
-    const actx = { ...fullCtx, arma: sp.arma, golpe: sp.golpe ?? golpeZero };
+    const actx = { ...fullCtx, arma: { ...weaponBoolZero, ...sp.arma }, golpe: sp.golpe ?? golpeZero };
     const attack = (formulas.bonusAtaque ? safeEval(formulas.bonusAtaque, actx, `ataque de ${sp.name}`) : 0) + sumFor('ataque', actx, sp.scope);
     const dmgBonus = (formulas.bonusDano ? safeEval(formulas.bonusDano, actx, `dano de ${sp.name}`) : 0) + sumFor('dano', actx, sp.scope);
     const steps = Math.trunc(sumFor('dano.passo', actx, sp.scope));
@@ -611,18 +705,30 @@ function computeT20Sheet(
     };
   });
 
-  // Resistências específicas (alvo "resistencias.<chave>"), com as condições avaliadas na ficha.
-  const resistances: SheetResistance[] = [];
-  for (const m of modifiers) {
-    if (!m.target.startsWith('resistencias.') || m.op !== 'add' || !applies(m, fullCtx)) continue;
-    const key = m.target.slice('resistencias.'.length);
-    const v = safeEval(m.value, fullCtx, `resistência a ${key}`);
-    if (!v) continue;
-    let r = resistances.find((x) => x.key === key);
-    if (!r) resistances.push((r = { key, label: RESIST_LABELS[key] ?? key, value: 0, sources: [] }));
-    r.value += v;
-    if (m.source && !r.sources.includes(m.source)) r.sources.push(m.source);
-  }
+  // Resistências específicas (alvo "resistencias.<chave>") e deslocamentos especiais ("deslocamentos.<tipo>"),
+  // com as condições avaliadas na ficha. Deslocamentos não somam: vale o maior.
+  const collect = (prefix: string, labels: Record<string, string>, best: boolean): SheetResistance[] => {
+    const out: SheetResistance[] = [];
+    for (const m of modifiers) {
+      if (!m.target.startsWith(prefix) || m.op !== 'add' || !applies(m, fullCtx)) continue;
+      const key = m.target.slice(prefix.length);
+      const v = safeEval(m.value, fullCtx, `${prefix}${key}`);
+      if (!v) continue;
+      let r = out.find((x) => x.key === key);
+      if (!r) out.push((r = { key, label: labels[key] ?? key, value: 0, sources: [] }));
+      if (best && v > r.value) {
+        r.value = v;
+        r.sources = [];
+      } else if (best && v < r.value) continue;
+      else if (!best) r.value += v;
+      if (m.source && !r.sources.includes(m.source)) r.sources.push(m.source);
+    }
+    return out;
+  };
+  const resistances = collect('resistencias.', RESIST_LABELS, false);
+  const movements = collect('deslocamentos.', MOVE_LABELS, true);
+  // Teste de manobra: fórmula bonusManobra do pacote (Luta) + alvo "manobra" (tamanho, formas).
+  const maneuver = formulas.bonusManobra ? safeEval(formulas.bonusManobra, fullCtx, 'teste de manobra') + sumFor('manobra', fullCtx) : undefined;
 
   // CD: 10 + metade do nível + atributo (fórmula cdEfeito do pacote); magias usam o atributo-chave da classe.
   let dcs: SheetDcs | undefined;
@@ -645,16 +751,24 @@ function computeT20Sheet(
   // Custo das magias: "custoMagia" e "custoMagia.<escola>" (negativos são reduções, que "não são cumulativas": vale a maior);
   // "custoMagia.metade" reduz à metade depois das reduções (arredondando para baixo). "Uma habilidade nunca pode ter seu
   // custo reduzido para menos de 1 PM."
-  const spellCost = (base: number, school: string): number => {
+  // As condições podem usar magia.circulo, magia.arcana/divina/universal e magia.marca.<chave>.
+  const spellCost = (base: number, school: string, sctx: EvalContext): number => {
     const values = modifiers
-      .filter((m) => (m.target === 'custoMagia' || (school && m.target === `custoMagia.${school}`)) && m.op === 'add' && applies(m, fullCtx))
-      .map((m) => safeEval(m.value, fullCtx, 'custo de magia'));
+      .filter((m) => (m.target === 'custoMagia' || (school && m.target === `custoMagia.${school}`)) && m.op === 'add' && applies(m, sctx))
+      .map((m) => safeEval(m.value, sctx, 'custo de magia'));
     const raise = values.filter((v) => v > 0).reduce((a, b) => a + b, 0);
     const cut = Math.min(0, ...values);
     let cost = base + raise + cut;
-    if (modifiers.some((m) => m.target === 'custoMagia.metade' && m.op === 'add' && applies(m, fullCtx) && safeEval(m.value, fullCtx, 'custo de magia') > 0)) cost = Math.floor(cost / 2);
+    if (modifiers.some((m) => m.target === 'custoMagia.metade' && m.op === 'add' && applies(m, sctx) && safeEval(m.value, sctx, 'custo de magia') > 0)) cost = Math.floor(cost / 2);
     return cost === base ? base : Math.max(1, cost);
   };
+  // Marcas que o jogador põe em magias ("chave|Rótulo|condição"), ex.: magias escolhidas da Linhagem Rubra.
+  const spellMarks: { key: string; label: string; source: string }[] = [];
+  for (const { e, source } of ownEntries)
+    for (const raw of list(fieldsOf(e).marcasMagia)) {
+      const [key = '', label = key, cond = ''] = raw.split('|').map((x) => x.trim());
+      if (key && !spellMarks.some((x) => x.key === key) && (!cond || safeEval(cond, fullCtx, `marca ${label}`))) spellMarks.push({ key, label, source });
+    }
 
   // Magias (a CD aparece nas que pedem teste de resistência; "cdMagia.<escola>" soma na escola).
   const spells: SheetSpell[] = c.spells.map((sp) => {
@@ -662,10 +776,20 @@ function computeT20Sheet(
     const ef = fieldsOf(entry);
     const circle = sp.circle ?? circleOf(entry);
     const school = normalizeSearch(str(ef.escola)).replace(/[^a-z0-9]/g, '');
-    const cost = formulas.custoMagia && circle !== undefined ? spellCost(safeEval(formulas.custoMagia, { ...fullCtx, magia: { circulo: circle } }, `custo de ${sp.name}`), school) : null;
+    const tipo = normalizeSearch(str(ef.tipo));
+    const marks = (sp.marks ?? []).filter((k) => spellMarks.some((x) => x.key === k));
+    const magia = {
+      circulo: circle ?? 0,
+      arcana: tipo.startsWith('arcan'),
+      divina: tipo.startsWith('divin'),
+      universal: tipo.startsWith('univers'),
+      marca: { ...declaredZero.marca, ...Object.fromEntries(spellMarks.map((x) => [x.key, marks.includes(x.key) ? 1 : 0])) },
+    };
+    const sctx = { ...fullCtx, magia };
+    const cost = formulas.custoMagia && circle !== undefined ? spellCost(safeEval(formulas.custoMagia, sctx, `custo de ${sp.name}`), school, sctx) : null;
     const enhancements = parseEnhancements(str(ef.aprimoramentos));
     const dc = dcs?.spells.length && str(ef.resistencia) ? Math.max(...dcs.spells.map((x) => x.value)) + (school ? sumFor(`cdMagia.${school}`, fullCtx) : 0) : undefined;
-    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}), ...(dc !== undefined ? { dc } : {}) };
+    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}), ...(dc !== undefined ? { dc } : {}), ...(marks.length ? { marks } : {}) };
   });
 
   // Recursos.
@@ -782,6 +906,10 @@ function computeT20Sheet(
     nextLevelXp,
     situations,
     ...(resistances.length ? { resistances } : {}),
+    ...(movements.length ? { movements } : {}),
+    ...(maneuver !== undefined ? { maneuver } : {}),
+    ...(choices.length ? { choices } : {}),
+    ...(spellMarks.length ? { spellMarks } : {}),
     ...(dcs ? { dcs } : {}),
     ...(strikes.length ? { strikes } : {}),
   };

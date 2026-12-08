@@ -50,6 +50,8 @@ export interface CharacterSpell {
   name: string;
   circle?: number;
   notes?: string;
+  /** Marcas da ficha (ex.: "rubra" = magia escolhida da Linhagem Rubra). */
+  marks?: string[];
 }
 
 export interface CharacterModifier {
@@ -117,6 +119,8 @@ export interface CharacterRecord extends BaseRecord {
   keyAttributes?: Record<string, string>;
   /** Golpes montados (ex.: Golpe Pessoal), por id da habilidade: ataque base e efeitos escolhidos. */
   strikes?: Record<string, { itemId?: string; effects: Record<string, number> }>;
+  /** Escolhas permanentes (caminho, linhagem, perícias de Especialista…): chave → opções marcadas. */
+  choices?: Record<string, string[]>;
   /** Subclasse (sistemas que a usam, como Daggerheart). */
   subclass?: ContentRef;
   classes: ClassLevel[];

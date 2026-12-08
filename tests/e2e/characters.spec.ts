@@ -79,6 +79,12 @@ test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano 
   await chave.selectOption({ label: 'Carisma' });
   await expect(chave).toHaveValue('car');
 
+  // Escolha permanente da classe: Escudo fixa o atributo-chave e dá deslocamento de voo; o teste de manobra aparece.
+  await expect(page.getByText('Teste de manobra')).toBeVisible();
+  await page.getByLabel('Estilo', { exact: true }).selectOption({ label: 'Escudo' });
+  await expect(page.getByLabel('Atributo-chave de Guardião')).toBeHidden();
+  await expect(page.getByLabel('Deslocamentos especiais').getByText('Voo 9m')).toBeVisible();
+
   // Lista de personagens.
   await page.goto('./#/personagens');
   await expect(page.getByText('Herói de Teste')).toBeVisible();

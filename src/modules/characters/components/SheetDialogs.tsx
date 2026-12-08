@@ -92,6 +92,10 @@ export function AdjustmentsDialog({ open, onClose, c, sheet, adapter, update }: 
           { id: 'cdMagia', label: 'CD das magias' },
           { id: 'custoMagia', label: 'Custo das magias (PM; reduções não somam)' },
           { id: 'custoMagia.metade', label: 'Custo das magias à metade (1 = sim)' },
+          { id: 'manobra', label: 'Teste de manobra' },
+          { id: 'deslocamentos.voo', label: 'Deslocamento de voo (m; vale o maior)' },
+          { id: 'deslocamentos.natacao', label: 'Deslocamento de natação (m; vale o maior)' },
+          { id: 'deslocamentos.escalada', label: 'Deslocamento de escalada (m; vale o maior)' },
           ...[...new Map([...(sheet.resistances ?? []).map((r) => [r.key, r.label] as const), ['medo', 'Medo'], ['mental', 'Efeitos mentais'], ['veneno', 'Veneno'], ['magia', 'Magia'], ['rd', 'Redução de dano']]).entries()].map(([k, l]) => ({
             id: `resistencias.${k}`,
             label: `Resistência: ${l}`,

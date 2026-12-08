@@ -10,7 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename, extname } from 'node:path';
-import { ARMAS, ATAQUES, AUMENTO_ATRIBUTO, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES } from './lib/t20-efeitos.mjs';
+import { ARMAS, ATAQUES, AUMENTO_ATRIBUTO, CAMPOS, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES, TAMANHOS } from './lib/t20-efeitos.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -1110,6 +1110,15 @@ for (const e of entries) {
   e.mechanics = { ...(e.mechanics ?? {}), modifiers: mods.map((m) => ({ ...m, source: e.title })) };
   efeitosAplicados++;
 }
+// Tamanho da raça (Tabela 1-21): modificador de Furtividade e de manobras.
+for (const e of entries.filter((x) => x.type === 'raca')) {
+  const mod = TAMANHOS[String(e.mechanics?.fields?.tamanho ?? '')];
+  if (!mod) continue;
+  e.mechanics = {
+    ...(e.mechanics ?? {}),
+    modifiers: [...(e.mechanics?.modifiers ?? []), { target: 'pericias.furtividade', op: 'add', value: String(mod[0]), source: 'Tamanho' }, { target: 'manobra', op: 'add', value: String(mod[1]), source: 'Tamanho' }],
+  };
+}
 // Ataques sem arma do inventário (desarmado, armas naturais).
 for (const [id, ataques] of Object.entries(ATAQUES)) {
   const e = entries.find((x) => x.id === id);
@@ -1149,6 +1158,18 @@ for (const [id, ataques] of Object.entries(ATAQUES)) {
       { target: 'ataque', op: 'add', value: '2', condition: 'situacao.encontrarFraqueza > 0' },
     ],
   };
+  // Especialista (ladino): "pode gastar 1 PM para dobrar seu bônus de treinamento. Você não pode usar esta habilidade em testes de ataque."
+  // A Pessoa Certa para o Trabalho (20º): 5 PM para +10 num teste de perícia da lista de ladino (ou ataque furtivo).
+  const ladino = entries.find((e) => e.id === 'ladino');
+  const lf = ladino?.mechanics?.fields ?? {};
+  const nomes = [...(lf.pericias ?? []), ...String(lf.periciasEscolha ?? '').split(/,| e /)].map((x) => slug(String(x).replace(/\(.*$/, '').replace(/^mais \d+ a sua escolha entre/, '').trim()));
+  const listaLadino = entries.filter((e) => e.type === 'pericia' && nomes.includes(e.id)).map((e) => e.id);
+  if (listaLadino.length < 15) report.avisos.push(`ladino: lista de perícias com ${listaLadino.length}`);
+  SITUACOES.ladino.situacoes.push('especialista|Especialista (1 PM)|1|1', 'pessoaCerta|A Pessoa Certa para o Trabalho (5 PM)|1|20');
+  SITUACOES.ladino.modifiers.push(
+    ...nonAttack.map((id) => ({ target: `pericias.${id}`, op: 'add', value: 'bonusTreino', condition: `situacao.especialista > 0 and escolha.especialista_${id} > 0` })),
+    ...listaLadino.map((id) => ({ target: `pericias.${id}`, op: 'add', value: '10', condition: 'situacao.pessoaCerta > 0' })),
+  );
   // Audácia (bucaneiro): "pode gastar 2 PM para somar seu Carisma no teste. Você não pode usar esta habilidade em testes de ataque."
   SITUACOES.bucaneiro = {
     situacoes: ['audacia|Audácia|1|1'],
@@ -1169,6 +1190,11 @@ for (const [id, s] of Object.entries(SITUACOES)) {
 for (const e of entries) {
   const extra = { ...(ESCOLHAS_PODER[e.id] ?? {}), ...(AUMENTO_ATRIBUTO.test(e.id) ? { aumentoAtributo: 1 } : {}) };
   if (Object.keys(extra).length) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ...extra } };
+}
+for (const [id, f] of Object.entries(CAMPOS)) {
+  const e = entries.find((x) => x.id === id);
+  if (e) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ...f } };
+  else report.avisos.push(`campos: ${id} sem assunto`);
 }
 for (const [id, f] of Object.entries(ESCOLHAS_RACA)) {
   const e = entries.find((x) => x.id === id);
@@ -1195,6 +1221,8 @@ const rules = {
     beneficiosOrigem: '2',
     // "A CD ... é 10 + metade do nível do personagem + seu valor num atributo" (Regras do Jogo).
     cdEfeito: '10 + floor(nivel / 2) + efeito.atributo',
+    // Manobras de combate: teste de Luta (oposto); o tamanho entra pelo alvo "manobra".
+    bonusManobra: 'pericias.luta',
     custoMagia: 'if(magia.circulo <= 1, 1, if(magia.circulo == 2, 3, if(magia.circulo == 3, 6, if(magia.circulo == 4, 10, 15))))',
   },
   tables,
@@ -1210,7 +1238,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.12.0',
+  version: '1.13.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques, CD e custo de magias) e as tabelas do livro.',

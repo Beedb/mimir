@@ -165,6 +165,7 @@ const zCharacter = z
     subclass: zRef.optional(),
     keyAttributes: z.record(z.string(), z.string().max(20)).optional(),
     strikes: z.record(z.string().max(100), z.object({ itemId: z.string().max(200).optional(), effects: z.record(z.string().max(60), zNum) })).optional(),
+    choices: z.record(z.string().max(60), z.array(z.string().max(60)).max(30)).optional(),
     experiences: z.array(z.object({ id: z.string(), name: z.string().max(300), value: zNum })).max(100).optional(),
     classes: z.array(zRef.extend({ levels: z.number().int().min(1).max(100) })).max(20).default([]),
     baseAttributes: z.record(z.string(), zNum).default({}),
@@ -172,7 +173,7 @@ const zCharacter = z
     attributeMethod: z.enum(['pontos', 'rolagem', 'livre']).default('livre'),
     skills: z.record(z.string(), z.object({ trained: z.boolean(), other: zNum.optional() })).default({}),
     abilities: z.array(z.object({ id: z.string(), uid: z.string().optional(), name: z.string().max(300), source: z.string().max(200).optional(), level: z.number().optional(), notes: z.string().max(5000).optional() })).max(500).default([]),
-    spells: z.array(z.object({ id: z.string(), uid: z.string().optional(), name: z.string().max(300), circle: z.number().optional(), notes: z.string().max(5000).optional() })).max(500).default([]),
+    spells: z.array(z.object({ id: z.string(), uid: z.string().optional(), name: z.string().max(300), circle: z.number().optional(), notes: z.string().max(5000).optional(), marks: z.array(z.string().max(60)).max(20).optional() })).max(500).default([]),
     inventory: z
       .array(
         z.object({

@@ -91,7 +91,21 @@ export function characterTestPackage(): PackageInput {
             periciasEscolha: 'mais 1 a sua escolha entre Alerta (Sab) e Furtividade (Des)',
             proficiencias: ['Armas marciais'],
             atributoChave: ['Sabedoria', 'Carisma'],
+            escolhasClasse: ['estilo|Estilo|escudo:Escudo,lanca:Lança|1', 'sub|Sub-estilo|a:A,b:B|1|escolha.estilo_lanca > 0', 'foco|Focos|@treinadas|1||2'],
+            atributoChaveEscolha: 'estilo|escudo:Carisma',
+            periciasTreinadas: ['alerta|escolha.estilo_escudo > 0'],
+            marcasMagia: ['marcada|Marcada (–1)'],
+            contaComoTormenta: 'escolha.estilo_lanca',
+            situacoes: ['postura|Postura|1|1||escolha.estilo_escudo > 0', 'alta|Alta (5º nível)|1|5'],
           },
+          modifiers: [
+            { target: 'custoMagia', op: 'add', value: '-1', condition: 'magia.marca.marcada > 0' },
+            { target: 'deslocamentos.voo', op: 'add', value: '9', condition: 'escolha.estilo_escudo > 0' },
+            { target: 'deslocamentos.voo', op: 'add', value: '12', condition: 'escolha.estilo_escudo > 0 and situacao.postura > 0' },
+            { target: 'manobra', op: 'add', value: '2', condition: 'escolha.estilo_lanca > 0' },
+            { target: 'pericias.alerta', op: 'add', value: '1', condition: 'situacao.alta > 0' },
+            { target: 'defesa', op: 'add', value: '1', condition: 'situacao.alta > 0 and possui.veneno_teste > 0' },
+          ],
           progression: [
             { level: 1, note: 'Guarda firme' },
             { level: 2, note: 'Postura defensiva, poder de guardião', choices: [{ id: 'poder-2', label: 'Poder de guardião', count: 1, from: { type: 'poder' } }] },
@@ -263,6 +277,7 @@ export function characterTestPackage(): PackageInput {
         bonusDano: 'if(arma.disparo and not(arma.forcaNoDano), 0, atributos.for)',
         custoMagia: 'magia.circulo * 2',
         cdEfeito: '10 + floor(nivel / 2) + efeito.atributo',
+        bonusManobra: 'pericias.briga',
       },
       tables: [
         {

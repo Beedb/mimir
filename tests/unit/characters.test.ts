@@ -281,6 +281,8 @@ describe('efeitos de poderes (dados fictícios)', () => {
           ['dano.passo', 'dano.dados', 'critico.margem', 'critico.multiplicador', 'cdMagia', 'cdVeneno'].includes(m.target) ||
           /^cdMagia\.[a-z]+$/.test(m.target) ||
           /^custoMagia(\.[a-z]+)?$/.test(m.target) ||
+          m.target === 'manobra' ||
+          /^deslocamentos\.(voo|natacao|escalada)$/.test(m.target) ||
           /^atributos\.(for|des|con|int|sab|car)$/.test(m.target) ||
           /^resistencias\.[a-zA-Z]+$/.test(m.target) || (m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target));
         expect(ok, m.target).toBe(true);
@@ -465,6 +467,45 @@ describe('desarmado, armas naturais, formas, Golpe Pessoal e CDs (dados fictíci
     expect(cost(['poupar-teste', 'metade-teste'])).toBe(1); // (4 – 1) / 2 = 1,5 → 1
     expect(cost([], [{ id: 'm', target: 'custoMagia.evocacao', op: 'add', value: '-9', source: 'Teste' }])).toBe(1);
     expect(cost([], [{ id: 'm', target: 'custoMagia.ilusao', op: 'add', value: '-2', source: 'Teste' }])).toBe(4);
+  });
+
+  it('escolhas permanentes: condições, atributo-chave, perícia treinada, deslocamentos, manobra e marcas de magia', () => {
+    const faisca = findContent(rules, 'teste-fichas:faisca-teste')!;
+    const sheetOf = (choices: Record<string, string[]>, patch: Partial<CharacterRecord> = {}) =>
+      support.computeSheet(build({ choices, spells: [{ id: 's', uid: faisca.uid, name: faisca.title }], ...patch }), rules);
+    const none = sheetOf({});
+    expect(none.choices!.map((x) => x.key)).toEqual(['estilo', 'foco']);
+    expect(none.choices!.find((x) => x.key === 'foco')).toMatchObject({ max: 2, options: [{ id: 'briga', label: 'Briga' }, { id: 'resistencia', label: 'Resistência' }] });
+    const briga = none.skills.find((x) => x.id === 'briga')!.total;
+    expect(none.maneuver).toBe(briga);
+    expect(none.movements).toBeUndefined();
+    expect(none.situations!.some((x) => x.key === 'postura')).toBe(false);
+    expect(none.spellMarks).toEqual([{ key: 'marcada', label: 'Marcada (–1)', source: 'Guardião' }]);
+    expect(none.spells[0]!.cost).toBe(4);
+
+    const escudo = sheetOf({ estilo: ['escudo'] });
+    expect(escudo.dcs!.spells[0]).toMatchObject({ attribute: 'car', options: ['car'] });
+    expect(escudo.skills.find((x) => x.id === 'alerta')!.trained).toBe(true);
+    expect(escudo.movements).toEqual([{ key: 'voo', label: 'Voo', value: 9, sources: ['Guardião'] }]);
+    expect(sheetOf({ estilo: ['escudo'] }, { situations: { postura: 1 } }).movements![0]!.value).toBe(12); // vale o maior
+
+    const lanca = sheetOf({ estilo: ['lanca'], sub: ['b'], foco: ['briga', 'resistencia', 'alerta'] });
+    expect(lanca.choices!.map((x) => x.key)).toEqual(['estilo', 'sub', 'foco']);
+    expect(lanca.choices!.find((x) => x.key === 'foco')!.value).toEqual(['briga', 'resistencia']);
+    expect(lanca.maneuver).toBe(briga + 2);
+    expect(lanca.context.poderes).toMatchObject({ tormenta: 1 });
+    expect(lanca.context.escolha).toMatchObject({ estilo_lanca: 1, estilo_escudo: 0, sub_b: 1, foco_briga: 1 });
+
+    const marcada = sheetOf({}, { spells: [{ id: 's', uid: faisca.uid, name: faisca.title, marks: ['marcada', 'inexistente'] }] });
+    expect(marcada.spells[0]).toMatchObject({ cost: 3, marks: ['marcada'] });
+  });
+
+  it('situação ainda não liberada e poder ausente contam como zero (perícias e Defesa não zeram)', () => {
+    const sheet = support.computeSheet(build(), rules, { missing: 'error' });
+    expect(sheet.situations!.some((x) => x.key === 'alta')).toBe(false);
+    expect(sheet.skills.find((x) => x.id === 'briga')!.total).toBeGreaterThan(0);
+    expect(sheet.derived.values.defesa).toBe(11);
+    expect(sheet.issues.filter((i) => i.id.startsWith('formula:'))).toEqual([]);
   });
 
   it('CD dos venenos e CD por escola de magia', () => {

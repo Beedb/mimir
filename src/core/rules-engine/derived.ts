@@ -2,7 +2,7 @@
  * Cálculo de valores derivados: fórmulas + modificadores + sobrescritas manuais.
  * Resolve dependências em ordem topológica e detecta ciclos.
  */
-import { compile, evaluate, type EvalContext } from './evaluator';
+import { compile, evaluate, type EvalContext, type EvalOptions } from './evaluator';
 import { collectVariables } from './parser';
 
 export type ModifierOp = 'add' | 'mul' | 'set' | 'min' | 'max';
@@ -48,12 +48,15 @@ export interface DerivedInput {
   modifiers?: Modifier[];
   /** Sobrescritas manuais (têm precedência sobre o cálculo). */
   overrides?: Record<string, number>;
+  /** Variável ausente: erro (padrão) ou zero (ex.: poder que o personagem não tem). */
+  missing?: EvalOptions['missing'];
 }
 
 const ORDER: ModifierOp[] = ['set', 'add', 'mul', 'max', 'min'];
 
 export function computeDerived(input: DerivedInput): DerivedResult {
   const { formulas, modifiers = [], overrides = {} } = input;
+  const opts: EvalOptions = input.missing ? { missing: input.missing } : {};
   const keys = new Set<string>([...Object.keys(formulas), ...modifiers.map((m) => m.target)]);
   const errors: DerivedResult['errors'] = [];
 
@@ -100,7 +103,7 @@ export function computeDerived(input: DerivedInput): DerivedResult {
     const b: DerivedBreakdown = { key, base: 0, modifiers: [], computed: 0, final: 0, overridden: false };
     try {
       const f = formulas[key];
-      if (f) b.base = num(evaluate(f, ctx).value);
+      if (f) b.base = num(evaluate(f, ctx, opts).value);
       else {
         const existing = lookup(input.context, key);
         b.base = typeof existing === 'number' ? existing : 0;
@@ -110,8 +113,8 @@ export function computeDerived(input: DerivedInput): DerivedResult {
         .filter((m) => m.target === key)
         .sort((a, z) => ORDER.indexOf(a.op) - ORDER.indexOf(z.op));
       for (const m of mods) {
-        if (m.condition && !evaluate(m.condition, ctx).value) continue;
-        const mv = num(evaluate(m.value, ctx).value);
+        if (m.condition && !evaluate(m.condition, ctx, opts).value) continue;
+        const mv = num(evaluate(m.value, ctx, opts).value);
         b.modifiers.push({ source: m.source, op: m.op, value: mv });
         if (m.op === 'set') value = mv;
         else if (m.op === 'add') value += mv;
