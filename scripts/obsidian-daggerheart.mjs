@@ -17,7 +17,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
-import { parseStatblock } from './lib/daggerheart-statblock.mjs';
+import { parseCalloutSheets, parseStatblock } from './lib/daggerheart-statblock.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -414,20 +414,64 @@ function entryFromNode(node, base) {
 }
 
 /** Fichas (adversário/ambiente): todo título cujo texto começa com "*Patamar N …*" vira um assunto tipado. */
+/** Um assunto de adversário/ambiente para cada ficha em callout (veja parseCalloutSheets). */
+function entriesFromCallouts(sheets, base) {
+  for (const s of sheets) {
+    const sections = [];
+    const desc = cleanMd(s.description);
+    if (desc) sections.push({ id: 'descricao', title: 'Descrição', content: desc });
+    const ab = cleanMd(s.abilities);
+    if (ab) sections.push({ id: 'caracteristicas', title: s.abilitiesTitle, content: ab });
+    for (const p of s.parts) sections.push({ id: slug(p.name, 60), title: p.name, content: cleanMd(p.content) });
+    addEntry({
+      ...base,
+      type: s.kind,
+      category: s.kind === 'ambiente' ? 'ambientes' : 'adversarios',
+      title: s.name,
+      summary: summaryOf(desc.replace(/^\*|\*$/g, '') || s.name),
+      sections,
+      mechanics: { fields: s.fields },
+    });
+  }
+  return sheets.length;
+}
+
+// Fichas em callout só são lidas nas seções de fichas por patamar ("Adversários de 1º Patamar"…);
+// os callouts de exemplo no meio das regras ficam como texto.
+const SHEET_SECTION = /\bpatamar\b/i;
+
 function statblocks(tree, base) {
   const found = new Set();
+  let count = 0;
   const walk = (n) => {
     for (const c of n.children) {
       const sb = parseStatblock(c.lines.join('\n'));
       if (sb) {
         found.add(c);
+        count++;
         entryFromNode(c, { ...base, type: sb.kind, category: sb.kind === 'ambiente' ? 'ambientes' : 'adversarios', title: c.title });
-      } else walk(c);
+        continue;
+      }
+      if (SHEET_SECTION.test(c.title)) {
+        const { sheets, rest } = parseCalloutSheets(c.lines.join('\n'));
+        if (sheets.length) {
+          count += entriesFromCallouts(sheets, base);
+          c.lines = rest;
+          if (!rest.join('').trim() && !c.children.length) found.add(c);
+        }
+      }
+      walk(c);
     }
   };
   walk(tree);
   const prune = (n) => ({ ...n, children: n.children.filter((c) => !found.has(c)).map(prune) });
-  return { count: found.size, rest: prune(tree) };
+  return { count, rest: prune(tree) };
+}
+
+/** Colossos e outras fichas em callout de um cenário: viram adversários; o texto do cenário fica igual. */
+function cenarioSheets(rel, base) {
+  const { sheets } = parseCalloutSheets(read(rel));
+  return entriesFromCallouts(sheets, { ...base, title: undefined });
 }
 
 /** Nota inteira: um assunto por título de nível 1 (ou um só, se não houver). */
@@ -495,6 +539,7 @@ const process1 = (g) => {
   }
   const { type, category } = classify(g.file);
   if (!wholeNote(g.file, { type, category, chapter: g.chapter, page: g.page, title: TYPED_FOLDERS.some((t) => t.re.test(g.file)) ? basename(g.file, '.md') : undefined })) avisos.push(`nota ainda sem texto: ${g.file}`);
+  if (type === 'cenario') cenarioSheets(g.file, { chapter: g.chapter, page: g.page });
 };
 
 for (const g of byFile.values()) {
