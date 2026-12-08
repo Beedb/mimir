@@ -1,14 +1,11 @@
 /**
- * Painel pessoal: banner, saudação, atalhos e visão geral (dados reais do banco).
+ * Início: saudação, contagens, últimos assuntos consultados e atividade.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
-import { MODULES } from '@/app/modules';
 import { useSettings } from '@/app/providers/SettingsProvider';
 import { getDb } from '@/core/database/db';
-import { resolveSystem } from '@/systems/registry';
-import { Badge, ButtonLink, Card, CardLink, Icon, uiStyles } from '@/shared/components/uiAll';
-import { MimirMark } from '@/shared/components/MimirMark';
+import { ButtonLink, Card, uiStyles } from '@/shared/components/uiAll';
 import { formatDateTime } from '@/shared/utilities/ids';
 import { cx } from '@/shared/utilities/cx';
 import s from './dashboard.module.css';
@@ -40,80 +37,49 @@ export function DashboardPage() {
   const name = settings.general.userName.trim();
   const banner = settings.general.bannerImage;
   const systems = [...new Set((data?.packages ?? []).map((p) => p.system))];
-  const shortcuts = MODULES.filter((m) => m.id !== 'dashboard');
   const pkgSystem = new Map((data?.packages ?? []).map((p) => [p.id, p.system]));
+
+  const stats = [
+    { n: data?.packages.length, one: 'pacote', many: 'pacotes', to: '/pacotes' },
+    { n: data?.contents, one: 'assunto', many: 'assuntos', to: '/regras' },
+    { n: data?.characters, one: 'personagem', many: 'personagens', to: '/personagens' },
+    { n: data?.campaigns, one: 'campanha', many: 'campanhas', to: '/campanhas' },
+    { n: data?.documents, one: 'documento', many: 'documentos', to: '/documentos' },
+  ];
 
   return (
     <div className={s.grid}>
-      <section className={cx(s.banner, s.span12)} style={banner ? { backgroundImage: `linear-gradient(90deg, rgba(13,11,12,0.92) 30%, rgba(13,11,12,0.35)), url(${banner})` } : undefined}>
-        <MimirMark className={s.bannerMark} />
-        <div>
-          <span className={uiStyles.eyebrow}>Mímir · poço da sabedoria</span>
-          <h1 className={s.greeting}>
-            {greeting()}
-            {name ? `, ${name}` : ''}.
-          </h1>
-          <p className={s.bannerText}>Seus sistemas, regras e mesas — guardados localmente, disponíveis mesmo offline.</p>
-          <div className={uiStyles.row}>
-            <ButtonLink to="/regras" variant="primary" icon="grimoire">
-              Abrir o grimório
-            </ButtonLink>
-            <ButtonLink to="/pacotes" icon="cabinet">
-              Armário de pacotes
-            </ButtonLink>
-            {!name && (
-              <ButtonLink to="/configuracoes/geral" variant="ghost" icon="settings">
-                Personalizar saudação
-              </ButtonLink>
-            )}
-          </div>
+      <section className={cx(s.banner, s.span12, banner && s.bannerImage)} style={banner ? { backgroundImage: `linear-gradient(90deg, rgba(18,16,17,0.94) 35%, rgba(18,16,17,0.45)), url(${banner})` } : undefined}>
+        <h1 className={s.greeting}>
+          {greeting()}
+          {name ? `, ${name}` : ''}.
+        </h1>
+        <ul className={s.stats}>
+          {stats.map((st) => (
+            <li key={st.one}>
+              <Link to={st.to}>
+                <strong className={s.statNumber}>{st.n ?? '—'}</strong> {st.n === 1 ? st.one : st.many}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className={uiStyles.row}>
+          <ButtonLink to="/regras" variant="primary" icon="grimoire">
+            Consultar regras
+          </ButtonLink>
+          <ButtonLink to="/personagens/novo" icon="plus">
+            Novo personagem
+          </ButtonLink>
+          {!name && (
+            <Link to="/configuracoes/geral" className={s.nameLink}>
+              Pôr seu nome na saudação
+            </Link>
+          )}
         </div>
       </section>
 
-      <Card className={s.span3}>
-        <h2 className={s.cardTitle}>
-          <Icon name="package" size={18} /> Pacotes
-        </h2>
-        <p className={s.big}>{data?.packages.length ?? '—'}</p>
-        <p className={uiStyles.muted}>{data?.contents ?? 0} assuntos no total</p>
-        <div className={uiStyles.row}>
-          {systems.map((sys) => (
-            <Badge key={sys}>{resolveSystem(sys).shortName}</Badge>
-          ))}
-        </div>
-      </Card>
-      <Card className={s.span3}>
-        <h2 className={s.cardTitle}>
-          <Icon name="book" size={18} /> Documentos
-        </h2>
-        <p className={s.big}>{data?.documents ?? '—'}</p>
-        <p className={uiStyles.muted}>
-          <Link to="/documentos">Abrir a Biblioteca Documental</Link>
-        </p>
-      </Card>
-      <Card className={s.span3}>
-        <h2 className={s.cardTitle}>
-          <Icon name="person" size={18} /> Personagens
-        </h2>
-        <p className={s.big}>{data?.characters ?? '—'}</p>
-        <p className={uiStyles.muted}>
-          <Link to="/personagens">Abrir personagens</Link> • <Link to="/personagens/novo">Criar novo</Link>
-        </p>
-      </Card>
-      <Card className={s.span3}>
-        <h2 className={s.cardTitle}>
-          <Icon name="scroll" size={18} /> Campanhas
-        </h2>
-        <p className={s.big}>{data?.campaigns ?? '—'}</p>
-        <p className={uiStyles.muted}>
-          <Link to="/campanhas">Abrir campanhas</Link> • <Link to="/mestre">Ferramentas do mestre</Link>
-        </p>
-      </Card>
-
       <Card className={s.span8}>
-        <h2 className={s.cardTitle}>
-          <Icon name="history" size={18} /> Conteúdos recentes
-        </h2>
+        <h2 className={s.cardTitle}>Consultados por último</h2>
         {data?.recents.length ? (
           <ul className={s.list}>
             {data.recents.map((r) => (
@@ -132,13 +98,15 @@ export function DashboardPage() {
             ))}
           </ul>
         ) : (
-          <p className={uiStyles.muted}>Os assuntos consultados aparecerão aqui.</p>
+          <p className={uiStyles.muted}>
+            Nada consultado ainda. Os assuntos e documentos abertos aparecem aqui.
+            {systems.length > 0 && ' '}
+            {systems.length > 0 && <Link to="/regras">Abrir a Biblioteca de Regras</Link>}
+          </p>
         )}
       </Card>
       <Card className={s.span4}>
-        <h2 className={s.cardTitle}>
-          <Icon name="feather" size={18} /> Atividade
-        </h2>
+        <h2 className={s.cardTitle}>Atividade</h2>
         {data?.history.length ? (
           <ul className={s.list}>
             {data.history.map((h) => (
@@ -149,22 +117,10 @@ export function DashboardPage() {
             ))}
           </ul>
         ) : (
-          <p className={uiStyles.muted}>Nenhuma operação registrada.</p>
+          <p className={uiStyles.muted}>Nenhuma alteração registrada.</p>
         )}
       </Card>
 
-      <section className={s.span12}>
-        <h2 className={s.sectionTitle}>Módulos</h2>
-        <div className={s.shortcuts}>
-          {shortcuts.map((m) => (
-            <CardLink key={m.id} to={m.path} className={cx(s.shortcut, m.status === 'planejado' && s.shortcutPlanned)}>
-              <Icon name={m.icon} size={24} />
-              <span className={s.shortcutLabel}>{m.label}</span>
-              <span className={s.shortcutDesc}>{m.status === 'planejado' ? `Fase ${m.phase}` : m.description}</span>
-            </CardLink>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

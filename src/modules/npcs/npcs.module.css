@@ -21,8 +21,8 @@
 .twoCol { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: var(--space-4); align-items: start; }
 @media (max-width: 900px) { .twoCol { grid-template-columns: 1fr; } }
 .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); border-bottom: 1px solid var(--border-ornate); padding-bottom: var(--space-3); }
-.eyebrow { margin: 0; font-size: var(--text-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold); }
-.title { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); }
+.eyebrow { margin: 0; font-size: var(--text-sm); color: var(--text-faint); }
+.title { margin: 0; font-family: var(--font-display); font-size: var(--text-3xl); }
 .notice { border: 1px solid var(--warning); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); background: var(--surface-2); }
 .pickList { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow: auto; display: grid; gap: var(--space-1); }
 .pickItem { width: 100%; text-align: left; display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elevated); color: var(--text); font: inherit; cursor: pointer; }

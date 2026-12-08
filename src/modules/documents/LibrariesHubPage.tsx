@@ -31,7 +31,7 @@ export function LibrariesHubPage() {
   }, []);
   return (
     <>
-      <PageHeader eyebrow="Bibliotecas" title="Central de Bibliotecas" subtitle="Regras dos seus sistemas e seus documentos, num só lugar." />
+      <PageHeader title="Central de Bibliotecas" subtitle="Regras dos sistemas e seus documentos." />
       <div className={s.hub}>
         <CardLink to="/regras" className={s.hubCard} ornate>
           <Icon name="grimoire" size={32} className={s.hubIcon} />
@@ -45,12 +45,12 @@ export function LibrariesHubPage() {
           <Icon name="book" size={32} className={s.hubIcon} />
           <h2 className={s.hubTitle}>Biblioteca Documental</h2>
           <span className={uiStyles.muted}>{data ? `${data.documents} documento(s), ${data.annotations} anotação(ões)` : '…'}</span>
-          <span className={uiStyles.muted}>PDF, EPUB, DOCX, ODT, Markdown, imagens e mais — com leitores próprios.</span>
+          <span className={uiStyles.muted}>PDF, EPUB, DOCX, ODT, Markdown e imagens, com leitor próprio para cada formato.</span>
         </CardLink>
         <CardLink to="/pacotes" className={s.hubCard}>
           <Icon name="cabinet" size={32} className={s.hubIcon} />
           <h2 className={s.hubTitle}>Pacotes</h2>
-          <span className={uiStyles.muted}>O armário: instalar, criar e atualizar o conteúdo dos sistemas.</span>
+          <span className={uiStyles.muted}>Instalar, criar e atualizar o conteúdo dos sistemas.</span>
         </CardLink>
       </div>
       {!!data?.recents.length && (

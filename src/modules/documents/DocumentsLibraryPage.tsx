@@ -241,9 +241,8 @@ export function DocumentsLibraryPage() {
       onDrop={(e) => void onDrop(e)}
     >
       <PageHeader
-        eyebrow="Bibliotecas"
         title="Biblioteca Documental"
-        subtitle="Seus livros, PDFs, anotações e arquivos de jogo — guardados apenas neste navegador."
+        subtitle="Livros, PDFs e arquivos de jogo, guardados neste navegador."
         actions={
           <>
             <Button variant="ghost" icon={menuOpen ? 'chevronLeft' : 'list'} onClick={() => setMenuOpen((v) => !v)}>

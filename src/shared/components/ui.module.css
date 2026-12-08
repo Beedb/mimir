@@ -12,29 +12,32 @@
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 500;
-  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background var(--duration) var(--ease), border-color var(--duration) var(--ease), color var(--duration) var(--ease);
+  transition: background var(--duration) var(--ease), border-color var(--duration) var(--ease), color var(--duration) var(--ease), transform var(--duration) var(--ease);
   white-space: nowrap;
   text-decoration: none;
 }
 .button:hover:not(:disabled) {
-  border-color: var(--gold);
+  border-color: var(--text-faint);
   background: var(--surface-3);
   color: var(--text);
+}
+.button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 .button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 .primary {
-  background: linear-gradient(180deg, var(--color-wine-bright), var(--color-wine));
+  background: var(--accent);
   border-color: var(--accent);
-  color: var(--color-ivory);
+  color: #fff;
+  font-weight: 600;
 }
 .primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, var(--color-crimson), var(--color-wine-bright));
-  border-color: var(--gold-strong);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
   color: #fff;
 }
 .ghost {
@@ -71,7 +74,7 @@
 /* ---------- Cartões ---------- */
 .card {
   position: relative;
-  background: linear-gradient(180deg, var(--surface), var(--bg-elevated));
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: var(--space-5);
@@ -88,34 +91,14 @@
   font: inherit;
 }
 .cardInteractive:hover {
-  border-color: var(--border-ornate);
+  border-color: var(--border-strong);
   box-shadow: var(--shadow-glow);
   transform: translateY(-2px);
   color: inherit;
 }
+/* Cartão de destaque: borda um tom mais forte. */
 .ornate {
-  border-color: var(--border-ornate);
-}
-.ornate::before,
-.ornate::after {
-  content: '';
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  border-color: var(--gold);
-  border-style: solid;
-  pointer-events: none;
-  opacity: 0.8;
-}
-.ornate::before {
-  top: 6px;
-  left: 6px;
-  border-width: 1px 0 0 1px;
-}
-.ornate::after {
-  bottom: 6px;
-  right: 6px;
-  border-width: 0 1px 1px 0;
+  border-color: var(--border-strong);
 }
 
 /* ---------- Selos ---------- */
@@ -124,11 +107,10 @@
   align-items: center;
   gap: 4px;
   padding: 1px 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   font-size: var(--text-xs);
   font-weight: 500;
-  letter-spacing: 0.03em;
   white-space: nowrap;
   color: var(--text-muted);
   background: var(--surface-2);
@@ -163,31 +145,19 @@
   border-bottom: 1px solid var(--border);
   position: relative;
 }
-.pageHeader::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  width: 120px;
-  height: 1px;
-  background: linear-gradient(90deg, var(--gold), transparent);
-}
 .pageTitle {
   margin: 0;
 }
 .eyebrow {
   display: block;
-  font-family: var(--font-display);
-  font-size: var(--text-xs);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-size: var(--text-sm);
+  color: var(--text-faint);
   margin-bottom: var(--space-1);
 }
 .pageSubtitle {
   margin: var(--space-2) 0 0;
   color: var(--text-muted);
-  max-width: 70ch;
+  max-width: 64ch;
 }
 .pageActions {
   display: flex;
@@ -203,17 +173,17 @@
   padding: var(--space-7) var(--space-5);
   text-align: center;
   color: var(--text-muted);
-  border: 1px dashed var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-elevated);
 }
 .emptyIcon {
-  color: var(--gold);
-  opacity: 0.8;
+  color: var(--text-faint);
 }
 .emptyTitle {
   font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-weight: 700;
+  font-size: var(--text-xl);
   color: var(--text);
   margin: 0;
 }
@@ -223,7 +193,6 @@
   position: fixed;
   inset: 0;
   background: rgba(5, 3, 4, 0.72);
-  backdrop-filter: blur(3px);
   display: grid;
   place-items: center;
   padding: var(--space-4);
@@ -236,7 +205,7 @@
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border: 1px solid var(--border-ornate);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
 }
@@ -302,7 +271,7 @@
 }
 .input:focus {
   outline: none;
-  border-color: var(--gold);
+  border-color: var(--text-muted);
   box-shadow: 0 0 0 3px var(--gold-soft);
 }
 textarea.input {
@@ -400,8 +369,8 @@ textarea.input {
 }
 .tab:hover { color: var(--text); }
 .tabActive {
-  color: var(--gold-strong);
-  border-bottom-color: var(--gold);
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 
 /* ---------- Grade de cards ---------- */
@@ -417,9 +386,9 @@ textarea.input {
   justify-items: center;
   gap: var(--space-2);
   padding: var(--space-6);
-  border: 1px dashed var(--border-ornate);
+  border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
-  background: var(--gold-soft);
+  background: var(--bg-elevated);
   color: var(--text-muted);
   text-align: center;
   cursor: pointer;
@@ -434,7 +403,7 @@ textarea.input {
   border: 0;
   height: 1px;
   margin: var(--space-5) 0;
-  background: linear-gradient(90deg, transparent, var(--border-ornate), transparent);
+  background: var(--border);
 }
 
 .stack {
@@ -463,10 +432,7 @@ textarea.input {
   vertical-align: top;
 }
 .table th {
-  font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: 0.04em;
   color: var(--text-muted);
   font-size: var(--text-xs);
-  text-transform: uppercase;
 }

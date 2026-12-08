@@ -76,9 +76,8 @@ export function CampaignsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Mesa"
         title="Campanhas"
-        subtitle="Visão geral, participantes, personagens, sessões, preparações, NPCs, pistas e missões — tudo guardado neste aparelho."
+        subtitle="Sessões, participantes, NPCs, pistas e missões de cada mesa."
         actions={
           <>
             <Button icon="upload" onClick={() => setImportOpen(true)}>

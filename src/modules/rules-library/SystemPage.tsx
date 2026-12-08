@@ -197,7 +197,7 @@ export function SystemPage() {
               <p className={uiStyles.muted}>{results.length} assunto(s)</p>
               {results.length === 0 ? (
                 <EmptyState icon="search" title="Nenhum assunto encontrado">
-                  {lib.contents.length === 0 ? 'Este sistema ainda não tem assuntos. Adicione pelo armário de pacotes.' : 'Tente outros termos ou outra categoria.'}
+                  {lib.contents.length === 0 ? 'Este sistema ainda não tem assuntos. Instale um pacote em Pacotes.' : 'Tente outros termos ou outra categoria.'}
                 </EmptyState>
               ) : (
                 <div className={uiStyles.grid}>

@@ -24,9 +24,8 @@ export function CombatsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Mestre"
         title="Combate"
-        subtitle="Iniciativa, turnos e rodadas; PV e outros recursos; condições e efeitos com duração. Sem mapa (VTT): a cena é sua."
+        subtitle="Iniciativa, turnos, PV, condições e efeitos com duração. Sem mapa."
         actions={
           <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
             Novo combate

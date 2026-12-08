@@ -1,5 +1,5 @@
 /**
- * O "armário": todos os pacotes instalados, agrupados por sistema.
+ * Pacotes instalados, agrupados por sistema.
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
@@ -37,9 +37,8 @@ export function PackagesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Armário"
         title="Pacotes"
-        subtitle="Cada pacote é uma coleção estruturada de conteúdo de um sistema. Importe, crie, atualize e organize — suas personalizações nunca são perdidas em atualizações."
+        subtitle="Cada pacote traz o conteúdo de um sistema. Suas edições continuam valendo depois de atualizar o pacote."
         actions={
           <>
             <Button icon="merge" onClick={() => setCombineOpen(true)} disabled={(packages?.length ?? 0) < 2}>
@@ -58,7 +57,7 @@ export function PackagesPage() {
       {packages && packages.length === 0 && (
         <EmptyState
           icon="cabinet"
-          title="O armário está vazio"
+          title="Nenhum pacote instalado"
           actions={
             <>
               <Button variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>

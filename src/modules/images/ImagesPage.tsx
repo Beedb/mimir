@@ -48,9 +48,8 @@ export function ImagesPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Bibliotecas"
         title="Imagens"
-        subtitle="Retratos, mapas, cenas e handouts. O original nunca é alterado: corte e rotação são guardados à parte."
+        subtitle="Retratos, mapas, cenas e handouts. Corte e rotação não alteram o original."
         actions={
           <Button variant="primary" icon="upload" onClick={() => setImporting(true)}>
             Importar imagens

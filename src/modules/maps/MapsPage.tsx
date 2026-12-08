@@ -31,9 +31,8 @@ export function MapsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Mestre"
         title="Mapas"
-        subtitle="Mapas com zoom, camadas e marcadores ligados a outros mapas, NPCs, personagens, combates e regras. Visão do mestre ou dos jogadores."
+        subtitle="Camadas e marcadores ligados a NPCs, personagens, combates e regras."
         actions={
           <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
             Novo mapa

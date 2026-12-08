@@ -72,9 +72,8 @@ export function CharactersPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Personagens"
         title="Personagens e fichas"
-        subtitle="Crie personagens guiados pelas regras dos pacotes instalados. Cálculos, validações e rolagens usam o motor de regras — nada é inventado fora dos pacotes."
+        subtitle="Fichas montadas com as regras dos pacotes instalados."
         actions={
           <>
             <Button icon="upload" onClick={() => setImportOpen(true)}>

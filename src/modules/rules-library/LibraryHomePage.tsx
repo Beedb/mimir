@@ -31,9 +31,8 @@ export function LibraryHomePage() {
   return (
     <>
       <PageHeader
-        eyebrow="Grimório"
         title="Biblioteca de Regras"
-        subtitle="Consulte regras e conteúdos de cada sistema. O conteúdo vem dos pacotes instalados no armário."
+        subtitle="Escolha um sistema. O conteúdo vem dos pacotes instalados."
         actions={
           <ButtonLink to="/pacotes" icon="cabinet">
             Gerenciar pacotes
@@ -101,7 +100,7 @@ export function LibraryHomePage() {
         data &&
         data.counts.size === 0 && (
           <section className={s.section}>
-            <EmptyState icon="grimoire" title="Nenhum conteúdo para consultar ainda" actions={<ButtonLink to="/pacotes" variant="primary" icon="cabinet">Abrir o armário de pacotes</ButtonLink>}>
+            <EmptyState icon="grimoire" title="Nenhum conteúdo para consultar ainda" actions={<ButtonLink to="/pacotes" variant="primary" icon="cabinet">Ver pacotes</ButtonLink>}>
               <p>Crie ou importe pacotes para preencher a biblioteca. O Mímir não inclui conteúdo de regras por conta própria.</p>
             </EmptyState>
           </section>

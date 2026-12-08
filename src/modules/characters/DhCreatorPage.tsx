@@ -134,12 +134,12 @@ export function DhCreatorPage({
       <PageHeader
         eyebrow={`Novo personagem • ${adapter.name}`}
         title={draft.name || 'Criador de personagem'}
-        subtitle="Siga as etapas na ordem que preferir. Escolhas fora das regras são permitidas, mas ficam sinalizadas na revisão."
+        subtitle="As etapas podem ser feitas em qualquer ordem. Escolhas fora das regras são marcadas na revisão."
         actions={<ButtonLink to="/personagens">Cancelar</ButtonLink>}
       />
       {rules.packageIds.length === 0 && (
         <Card className={s.notice}>
-          <strong>Nenhum pacote ativo para {adapter.name}.</strong> Sem pacote não há classes nem fórmulas: instale ou ative um pacote no Armário.
+          <strong>Nenhum pacote ativo para {adapter.name}.</strong> Sem pacote não há classes nem fórmulas: instale ou ative um pacote em Pacotes.
         </Card>
       )}
       <nav className={s.steps} aria-label="Etapas">

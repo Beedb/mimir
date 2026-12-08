@@ -60,7 +60,7 @@
   gap: var(--space-4);
   padding: var(--space-3);
   border-radius: var(--radius-md);
-  background: radial-gradient(circle at 20% 50%, var(--accent-soft), transparent 70%), var(--bg-elevated);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
 }
 .total {

@@ -19,7 +19,7 @@ export interface ModuleInfo {
 }
 
 export const MODULES: ModuleInfo[] = [
-  { id: 'dashboard', label: 'Início', path: '/', icon: 'home', description: 'Painel pessoal com atalhos e visão geral.', status: 'disponivel', phase: 1, group: 'principal' },
+  { id: 'dashboard', label: 'Início', path: '/', icon: 'home', description: 'Resumo e últimos assuntos consultados.', status: 'disponivel', phase: 1, group: 'principal' },
   {
     id: 'characters',
     label: 'Personagens',
@@ -44,7 +44,7 @@ export const MODULES: ModuleInfo[] = [
   },
   { id: 'libraries', label: 'Central de Bibliotecas', path: '/bibliotecas', icon: 'layers', description: 'Todas as bibliotecas em um só lugar.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
   { id: 'rules', label: 'Biblioteca de Regras', path: '/regras', icon: 'grimoire', description: 'Consulta de regras e conteúdos dos sistemas.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
-  { id: 'packages', label: 'Pacotes', path: '/pacotes', icon: 'cabinet', description: 'O armário: instalar, criar, atualizar e organizar pacotes de sistemas.', status: 'disponivel', phase: 3, group: 'bibliotecas' },
+  { id: 'packages', label: 'Pacotes', path: '/pacotes', icon: 'cabinet', description: 'Instalar, criar e atualizar o conteúdo dos sistemas.', status: 'disponivel', phase: 3, group: 'bibliotecas' },
   { id: 'documents', label: 'Biblioteca Documental', path: '/documentos', icon: 'book', description: 'PDF, EPUB, DOCX, ODT, Markdown e imagens com leitores, anotações e versões.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
   {
     id: 'images',

@@ -20,8 +20,8 @@
 }
 .pkgName {
   font-family: var(--font-display);
-  font-size: var(--text-lg);
-  letter-spacing: 0.04em;
+  font-size: var(--text-xl);
+  font-weight: 700;
   margin: 0;
   color: var(--text);
 }
@@ -217,7 +217,7 @@
   transition: border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
 }
 .pkgCard:hover {
-  border-color: var(--border-ornate);
+  border-color: var(--text-faint);
   box-shadow: var(--shadow-glow);
 }
 .pkgLink {

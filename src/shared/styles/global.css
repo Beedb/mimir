@@ -14,15 +14,12 @@ body,
 
 body {
   margin: 0;
-  background:
-    radial-gradient(ellipse at 20% -10%, rgba(107, 29, 43, 0.22), transparent 55%),
-    radial-gradient(ellipse at 110% 10%, rgba(176, 141, 74, 0.08), transparent 45%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--text-md);
   line-height: var(--leading);
+  font-variant-numeric: lining-nums;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -32,13 +29,13 @@ h2,
 h3,
 h4 {
   font-family: var(--font-display);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: var(--tracking-display);
-  line-height: 1.2;
+  line-height: 1.15;
   margin: 0 0 var(--space-3);
   color: var(--text);
 }
-h1 { font-size: var(--text-3xl); }
+h1 { font-size: calc(var(--text-3xl) * 1.1); }
 h2 { font-size: var(--text-2xl); }
 h3 { font-size: var(--text-xl); }
 h4 { font-size: var(--text-lg); }
@@ -135,8 +132,6 @@ textarea {
 }
 .prose th {
   background: var(--surface-2);
-  font-family: var(--font-display);
-  letter-spacing: 0.04em;
   font-weight: 600;
 }
 .prose code {
@@ -150,7 +145,7 @@ textarea {
 .prose hr {
   border: 0;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--border-ornate), transparent);
+  background: var(--border);
   margin: var(--space-5) 0;
 }
 

@@ -28,9 +28,8 @@ export function NpcsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Mestre"
         title="NPCs e inimigos"
-        subtitle="Biblioteca pessoal e personagens do mestre de cada campanha. Fichas simples ou avançadas, cópias independentes ou vínculos com o original (outro NPC ou assunto de pacote)."
+        subtitle="Seus NPCs e os de cada campanha, em ficha simples ou completa."
       />
       <div className={uiStyles.row} style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 'var(--space-3)' }}>
         <Tabs<NpcKind>

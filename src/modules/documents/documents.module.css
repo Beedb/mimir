@@ -39,8 +39,8 @@
   place-items: center;
   border: 1px solid var(--border-ornate);
   border-radius: var(--radius-sm) var(--radius-md) var(--radius-sm) var(--radius-sm);
-  background: linear-gradient(160deg, var(--surface-3), var(--bg));
-  color: var(--gold);
+  background: var(--surface-3);
+  color: var(--text-muted);
   position: relative;
 }
 .formatIcon span {
@@ -126,7 +126,7 @@
 .progress > i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--gold), var(--accent));
+  background: var(--accent);
 }
 .tags {
   display: flex;

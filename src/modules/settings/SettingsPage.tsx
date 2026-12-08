@@ -36,7 +36,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Sistema" title="Configurações" subtitle="As alterações são salvas automaticamente." />
+      <PageHeader title="Configurações" subtitle="As alterações são salvas automaticamente." />
       <div className={s.layout}>
         <nav className={s.menu} aria-label="Seções de configuração">
           {SECTIONS.map((x) => (

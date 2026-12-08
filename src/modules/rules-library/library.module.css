@@ -1,4 +1,4 @@
-/* Biblioteca de Regras — aparência de grimório */
+/* Biblioteca de Regras */
 
 .systemCard {
   display: grid;
@@ -14,18 +14,17 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  border: 1px solid var(--border-ornate);
-  background: radial-gradient(circle at 35% 30%, var(--surface-3), var(--bg));
-  box-shadow: inset 0 0 0 4px var(--bg-elevated), inset 0 0 0 5px var(--gold-dim, var(--border));
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: var(--text-lg);
-  letter-spacing: 0.06em;
+  font-size: var(--text-xl);
   color: var(--sys-accent, var(--gold-strong));
 }
 .systemName {
   font-family: var(--font-display);
-  font-size: var(--text-xl);
+  font-weight: 700;
+  font-size: var(--text-2xl);
   margin: 0 0 var(--space-1);
   color: var(--text);
 }
@@ -84,7 +83,7 @@
   max-height: calc(100vh - var(--topbar-height) - 2 * var(--space-4));
   overflow: auto;
   padding: var(--space-3);
-  background: linear-gradient(180deg, var(--surface), var(--bg-elevated));
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
@@ -93,11 +92,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-family: var(--font-display);
   font-size: var(--text-xs);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--gold);
+  font-weight: 600;
+  color: var(--text-faint);
   padding: 0 var(--space-2) var(--space-2);
 }
 .menuList {
@@ -170,9 +167,8 @@
 }
 .subjectTitle {
   font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-size: var(--text-xl);
+  font-weight: 700;
   margin: 0;
 }
 .subjectSummary {
@@ -186,9 +182,7 @@
 }
 .subjectType {
   font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--gold);
+  color: var(--text-faint);
 }
 .categoryCard {
   display: grid;
@@ -197,7 +191,8 @@
 }
 .categoryName {
   font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-weight: 700;
+  font-size: var(--text-xl);
   margin: 0;
 }
 
@@ -224,7 +219,6 @@
   font-size: var(--text-4xl);
   margin: var(--space-2) 0;
   color: var(--text);
-  text-shadow: 0 2px 18px rgba(179, 36, 58, 0.25);
 }
 .articleSummary {
   font-family: var(--font-serif);
@@ -238,7 +232,7 @@
   max-height: 340px;
   object-fit: cover;
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border-ornate);
+  border: 1px solid var(--border);
   margin-bottom: var(--space-5);
 }
 .sectionBlock {
@@ -250,14 +244,10 @@
   align-items: center;
   gap: var(--space-3);
   font-size: var(--text-2xl);
-  color: var(--gold-strong);
-  margin-top: var(--space-5);
-}
-.sectionHeading::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, var(--border-ornate), transparent);
+  color: var(--text);
+  margin-top: var(--space-6);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
 }
 .subHeading {
   font-size: var(--text-xl);
@@ -323,9 +313,7 @@
 }
 .fieldsTable th {
   width: 36%;
-  font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 .mechanic {

@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-test('carrega o painel e navega para o armário', async ({ page }) => {
+test('carrega o painel e navega para os pacotes', async ({ page }) => {
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
   await page.goto('./#/pacotes');
   await expect(page.getByRole('heading', { name: 'Pacotes' })).toBeVisible();
-  await expect(page.getByText('O armário está vazio')).toBeVisible();
+  await expect(page.getByText('Nenhum pacote instalado')).toBeVisible();
 });
 
 test('cria um pacote pelo modelo T20 e ele persiste após recarregar', async ({ page }) => {

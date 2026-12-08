@@ -29,7 +29,7 @@ export function GmLayout() {
   const ctx: GmCtx = { system, rules };
   return (
     <>
-      <PageHeader eyebrow="Mestre" title="Ferramentas do Mestre" subtitle="Utilitários, geradores e preparação de sessões, usando as tabelas e os assuntos dos pacotes instalados." />
+      <PageHeader title="Ferramentas do Mestre" subtitle="Dados, tabelas, geradores e preparação de sessões." />
       <nav className={s.nav} aria-label="Ferramentas do mestre">
         {GM_PAGES.map((p) => (
           <NavLink key={p.path} to={p.path ? `/mestre/${p.path}` : '/mestre'} end={'end' in p} className={({ isActive }) => cx(s.navLink, isActive && s.navLinkActive)}>
