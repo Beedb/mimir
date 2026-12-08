@@ -21,7 +21,7 @@ import { layoutFor, normalizeLayout } from '@/core/characters/layout';
 import { listHistory, undo } from '@/core/history/history';
 import { fixedRoller, rollFormula } from '@/core/rules-engine';
 import { tormenta20 } from '@/systems/tormenta20/adapter';
-import { parseRaceBonuses } from '@/systems/tormenta20/character';
+import { parseEnhancements, parseRaceBonuses, unmetPrerequisites } from '@/systems/tormenta20/character';
 import type { CharacterRecord } from '@/core/characters/types';
 
 const support = tormenta20.character!;
@@ -210,5 +210,40 @@ describe('repositório de personagens', () => {
     const partial = normalizeLayout({ template: 'personalizado', blocks: [{ id: 'notas-inexistente', size: 3 }, { id: 'pericias', size: 6 }] }, blocks);
     expect(partial.blocks[0]).toEqual({ id: 'pericias', size: 6 });
     expect(partial.blocks).toHaveLength(blocks.length);
+  });
+});
+
+describe('progressão do Tormenta20 (dados fictícios)', () => {
+  it('lê aprimoramentos de magia com custo', () => {
+    expect(parseEnhancements('- **+1 PM:** mais alvos.\n- **+2 PM:** mais dano.\n- texto solto')).toEqual([
+      { cost: 1, text: 'mais alvos.' },
+      { cost: 2, text: 'mais dano.' },
+    ]);
+    const sheet = support.computeSheet(build({ spells: [{ id: 's', uid: 'teste-fichas:faisca-teste', name: 'Faísca Teste' }] }), rules);
+    expect(sheet.spells[0]!.enhancements).toEqual([
+      { cost: 1, text: 'aumenta o alcance de teste.' },
+      { cost: 3, text: 'muda o alvo de teste.' },
+    ]);
+  });
+
+  it('verifica pré-requisitos escritos em texto', () => {
+    const ctx = {
+      attributes: { for: 2, des: 1 },
+      attrs: tormenta20.attributes,
+      level: 5,
+      classLevels: { guardiao: 5 },
+      trained: new Set(['luta']),
+      abilities: new Set(['base teste']),
+      knownAbility: (n: string) => ['Base Teste', 'Outro Poder'].includes(n),
+    };
+    expect(unmetPrerequisites('For 2, treinado em Luta, Base Teste, 5º nível de personagem', ctx)).toEqual([]);
+    expect(unmetPrerequisites('Des 2, treinado em Pontaria ou Luta, Outro Poder, 6º nível de guardião, algo não verificável', ctx)).toEqual([
+      'Des 2',
+      'Outro Poder',
+      '6º nível de guardião',
+    ]);
+    const golpe = findContent(rules, 'teste-fichas:golpe-teste')!;
+    const sheet = support.computeSheet(build({ abilities: [{ id: 'g', uid: golpe.uid, name: golpe.title }] }), rules);
+    expect(sheet.issues.find((i) => i.id === 'pre-requisito:g')?.message).toContain('For 4; Base Teste');
   });
 });

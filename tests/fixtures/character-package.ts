@@ -68,7 +68,7 @@ export function characterTestPackage(): PackageInput {
           },
           progression: [
             { level: 1, note: 'Guarda firme' },
-            { level: 2, note: 'Postura defensiva' },
+            { level: 2, note: 'Postura defensiva, poder de guardião', choices: [{ id: 'poder-2', label: 'Poder de guardião', count: 1, from: { type: 'poder' } }] },
           ],
         },
       },
@@ -108,8 +108,10 @@ export function characterTestPackage(): PackageInput {
         title: 'Faísca Teste',
         category: 'magia',
         sections: [],
-        mechanics: { fields: { circulo: '2º' } },
+        mechanics: { fields: { circulo: '2º', aprimoramentos: '- **+1 PM:** aumenta o alcance de teste.\n- **+3 PM:** muda o alvo de teste.' } },
       },
+      { id: 'golpe-teste', type: 'poder', title: 'Golpe Teste', category: 'magia', sections: [], mechanics: { fields: { preRequisitos: 'For 4, Base Teste' } } },
+      { id: 'base-teste', type: 'poder', title: 'Base Teste', category: 'magia', sections: [] },
     ],
     rules: {
       formulas: {

@@ -51,6 +51,13 @@ test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano 
   await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
   await expect(page.getByLabel('Pontos de Vida: 13 de 13')).toBeVisible();
 
+  // Subir de nível com escolha de poder da progressão.
+  await page.getByRole('button', { name: 'Subir de nível' }).click();
+  const lv = page.getByRole('dialog');
+  await lv.getByLabel('Poder de guardião').selectOption({ label: 'Base Teste' });
+  await lv.getByRole('button', { name: 'Subir de nível' }).click();
+  await expect(page.getByText('Base Teste').first()).toBeVisible();
+
   // Lista de personagens.
   await page.goto('./#/personagens');
   await expect(page.getByText('Herói de Teste')).toBeVisible();

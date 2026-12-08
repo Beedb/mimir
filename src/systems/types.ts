@@ -135,6 +135,8 @@ export interface SheetSpell {
   /** Custo em recurso (ex.: PM); null quando o pacote não define. */
   cost: number | null;
   uid?: string;
+  /** Aprimoramentos com custo extra lidos do texto da magia ("+1 PM: …"). */
+  enhancements?: { cost: number; text: string }[];
 }
 
 export interface SheetIssue extends ValidationIssue {

@@ -36,7 +36,8 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   são automatizados — consulte o assunto pelo link do nome.
 - NPC gerado não recebe estatísticas: a ficha avançada é preenchida à mão ou copiada de uma ameaça do pacote.
 - Vínculo com o original: só as notas são do registro vinculado; para editar o resto, desvincule (vira cópia).
-- Regras de escolha na progressão (`choices`) ainda não são aplicadas automaticamente.
+- Progressão do T20: `choices` de poder são oferecidas ao subir de nível; poderes de classe (só no texto da
+  classe) entram por nome livre. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas
   (o criador só anota o nome); avanços de nível entram à mão (modificadores em Ajustes); sem armadura equipada
   os limiares mostram só o nível (a regra para personagem sem armadura não está no pacote). Os rótulos dos campos ("Patamar", "Pontos de fadiga", "Limiares de dano"…) devem ser

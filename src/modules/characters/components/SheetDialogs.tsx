@@ -201,6 +201,15 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
   const nextLevel = c.level + 1;
   const xpShort = c.progression === 'xp' && sheet.levelByXp !== null && sheet.levelByXp < nextLevel;
   const newStep = entry?.data.mechanics?.progression?.find((p) => p.level === (existing?.levels ?? 0) + 1);
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  const optionsFor = (from: { category?: string; type?: string; entries?: string[] }) =>
+    rules.contents.filter(
+      (rc) =>
+        (!from.type || rc.type === from.type) &&
+        (!from.category || rc.data.category === from.category) &&
+        (!from.entries?.length || from.entries.includes(rc.entryId) || from.entries.includes(rc.uid)) &&
+        !c.abilities.some((a) => a.uid === rc.uid),
+    );
 
   const apply = async (cls: CharacterRecord['classes'][number] | undefined) => {
     if (!entry && !cls) return;
@@ -216,7 +225,17 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
       const stored = resources[r.id];
       if (stored && before && r.max > before.max) resources[r.id] = { ...stored, current: stored.current + (r.max - before.max) };
     }
-    await update({ classes: classesNext, level: nextLevel, resources }, `Subiu para o nível ${nextLevel} (${name} ${(existing?.levels ?? 0) + 1})`);
+    // Escolhas do nível (ex.: "Poder de guerreiro"): um assunto do pacote ou um nome livre.
+    const abilities = [...c.abilities];
+    for (const ch of newStep?.choices ?? []) {
+      for (let i = 0; i < ch.count; i++) {
+        const v = picks[`${ch.id}:${i}`]?.trim();
+        if (!v) continue;
+        const rc = rules.contents.find((x) => x.uid === v);
+        abilities.push({ id: createId(), uid: rc?.uid, name: rc?.title ?? v, source: ch.label, level: nextLevel });
+      }
+    }
+    await update({ classes: classesNext, level: nextLevel, resources, abilities }, `Subiu para o nível ${nextLevel} (${name} ${(existing?.levels ?? 0) + 1})`);
     notify.success(`Nível ${nextLevel}!`, 'PV, PM e perícias foram recalculados. Ajuste PV/PM atuais e escolha novos poderes se for o caso.');
     onClose();
   };
@@ -266,6 +285,29 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
         <p>
           <strong>Neste nível:</strong> {newStep.note}
         </p>
+      )}
+      {newStep?.choices?.map((ch) =>
+        Array.from({ length: ch.count }, (_, i) => {
+          const key = `${ch.id}:${i}`;
+          const opts = optionsFor(ch.from);
+          const v = picks[key] ?? '';
+          const isUid = opts.some((o) => o.uid === v);
+          return (
+            <Field key={key} label={ch.count > 1 ? `${ch.label} (${i + 1})` : ch.label} htmlFor={`lv-${key}`} help="Escolha da lista ou escreva o nome (poderes descritos só no texto da classe).">
+              <Select id={`lv-${key}`} value={isUid ? v : v ? '__livre' : ''} onChange={(e) => setPicks({ ...picks, [key]: e.target.value === '__livre' ? ' ' : e.target.value })}>
+                <option value="">— não escolher agora —</option>
+                {opts.map((o) => (
+                  <option key={o.uid} value={o.uid}>
+                    {o.title}
+                    {o.data.mechanics?.fields?.preRequisitos ? ` (pré-req.: ${String(o.data.mechanics.fields.preRequisitos)})` : ''}
+                  </option>
+                ))}
+                <option value="__livre">Outro (escrever o nome)…</option>
+              </Select>
+              {v && !isUid && <TextInput aria-label={`Nome: ${ch.label}`} value={v.trim()} onChange={(e) => setPicks({ ...picks, [key]: e.target.value || ' ' })} />}
+            </Field>
+          );
+        }),
       )}
       {adapter.character?.levelUpHint && <p className={uiStyles.muted}>{adapter.character.levelUpHint}</p>}
       {!classes.length && <p className={uiStyles.muted}>Nenhuma classe nos pacotes ativos.</p>}

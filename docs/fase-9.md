@@ -1,6 +1,6 @@
 # Fase 9
 
-Ordem escolhida: **D → A → B**. Status: D e A concluídas.
+Ordem escolhida: **D → A → B**. Status: D, A e B concluídas.
 
 ## Proposta original
 
@@ -28,6 +28,12 @@ domínio, armas/armadura e subir de nível.
 Aplicar as escolhas de progressão (`choices`) ao subir de nível, verificar pré-requisitos de poderes e somar
 custo de aprimoramentos de magias.
 - **Depende de:** `mechanics.requirements` preenchido no pacote (hoje os pré-requisitos estão só em texto).
+- **Feito:** o script do Obsidian (v1.5.0) transforma "poder de <classe>" da tabela de cada classe em
+  `choices`; o diálogo de subir de nível oferece os poderes do pacote (com o pré-requisito ao lado) ou um nome
+  livre, já que os poderes de classe estão só no texto da classe. Pré-requisitos em texto (`preRequisitos`) são
+  conferidos na ficha quando seguem formatos legíveis — atributo mínimo, "treinado em", nível de personagem ou
+  de classe, posse de outro poder do pacote, com "ou"; o resto não é verificado. Magias com aprimoramentos
+  "+N PM" abrem um diálogo para marcar os usados e somar o custo.
 
 ### C. Material para os jogadores
 Exportar uma "visão do jogador" autossuficiente (mapa público, fichas, handouts, resumo de sessões) como

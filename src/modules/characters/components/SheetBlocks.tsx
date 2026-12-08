@@ -9,7 +9,7 @@ import { useConfirm } from '@/app/providers/ConfirmProvider';
 import type { SystemRules } from '@/core/characters/systemRules';
 import type { CharacterRecord, InventoryItem } from '@/core/characters/types';
 import type { ComputedSheet, SystemAdapter } from '@/systems/types';
-import { Badge, Button, Checkbox, Icon, Markdown, Select, TextInput, uiStyles } from '@/shared/components/uiAll';
+import { Badge, Button, Checkbox, Dialog, Icon, Markdown, Select, TextInput, uiStyles } from '@/shared/components/uiAll';
 import { createId, nowIso } from '@/shared/utilities/ids';
 import { cx } from '@/shared/utilities/cx';
 import { abilityFromContent, customItem, itemFromContent, spellFromContent } from '../helpers';
@@ -602,6 +602,7 @@ export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
   const resId = adapter.character?.spellResource;
   const res = sheet.resources.find((r) => r.id === resId);
 
+  const [casting, setCasting] = useState<{ sp: ComputedSheet['spells'][number]; chosen: number[] } | null>(null);
   const cast = async (name: string, cost: number | null) => {
     if (!res || cost === null) return;
     const after = res.current - cost;
@@ -631,7 +632,7 @@ export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
               {sp.circle !== undefined && <span className={uiStyles.muted}> — {sp.circle}º círculo</span>}
             </span>
             {sp.cost !== null && res && (
-              <Button size="sm" icon="spark" onClick={() => cast(sp.name, sp.cost)}>
+              <Button size="sm" icon="spark" onClick={() => (sp.enhancements?.length ? setCasting({ sp, chosen: [] }) : cast(sp.name, sp.cost))}>
                 {sp.cost} {res.id.toUpperCase()}
               </Button>
             )}
@@ -642,6 +643,42 @@ export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
         ))}
       </ul>
       {!c.spells.length && <p className={uiStyles.muted}>Nenhuma magia conhecida.</p>}
+      {casting && res && (
+        <Dialog
+          open
+          title={`Lançar ${casting.sp.name}`}
+          onClose={() => setCasting(null)}
+          footer={
+            <>
+              <Button onClick={() => setCasting(null)}>Cancelar</Button>
+              <Button
+                variant="primary"
+                icon="spark"
+                onClick={() => {
+                  const extra = casting.chosen.reduce((s2, i) => s2 + (casting.sp.enhancements?.[i]?.cost ?? 0), 0);
+                  const name = casting.chosen.length ? `${casting.sp.name} (+${casting.chosen.length} aprimoramento${casting.chosen.length > 1 ? 's' : ''})` : casting.sp.name;
+                  setCasting(null);
+                  void cast(name, (casting.sp.cost ?? 0) + extra);
+                }}
+              >
+                Lançar por {(casting.sp.cost ?? 0) + casting.chosen.reduce((s2, i) => s2 + (casting.sp.enhancements?.[i]?.cost ?? 0), 0)} {res.id.toUpperCase()}
+              </Button>
+            </>
+          }
+        >
+          <p className={uiStyles.muted}>Custo base {casting.sp.cost} {res.label}. Marque os aprimoramentos usados (o custo se soma).</p>
+          <div className={uiStyles.stack}>
+            {casting.sp.enhancements!.map((en, i) => (
+              <Checkbox
+                key={i}
+                label={`+${en.cost} ${res.id.toUpperCase()}: ${en.text}`}
+                checked={casting.chosen.includes(i)}
+                onChange={(e) => setCasting({ ...casting, chosen: e.target.checked ? [...casting.chosen, i] : casting.chosen.filter((x) => x !== i) })}
+              />
+            ))}
+          </div>
+        </Dialog>
+      )}
       <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
         Adicionar magia
       </Button>

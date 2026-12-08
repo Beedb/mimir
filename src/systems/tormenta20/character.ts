@@ -402,7 +402,8 @@ function computeT20Sheet(
   const spells: SheetSpell[] = c.spells.map((sp) => {
     const circle = sp.circle ?? circleOf(findContent(rules, sp.uid)?.data);
     const cost = formulas.custoMagia && circle !== undefined ? safeEval(formulas.custoMagia, { ...fullCtx, magia: { circulo: circle } }, `custo de ${sp.name}`) : null;
-    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost };
+    const enhancements = parseEnhancements(str(fieldsOf(findContent(rules, sp.uid)?.data).aprimoramentos));
+    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}) };
   });
 
   // Recursos.
@@ -474,6 +475,22 @@ function computeT20Sheet(
       if (!ok) issues.push({ id: `requisito:${a.id}:${r.id ?? i}`, state: r.severity ?? 'invalid', message: `${a.name}: ${r.message}` });
     }
   }
+  // Pré-requisitos escritos em texto ("Des 1, Estilo de Arremesso").
+  for (const a of c.abilities) {
+    const e = a.uid ? findContent(rules, a.uid)?.data : undefined;
+    const text = str(fieldsOf(e).preRequisitos);
+    if (!text) continue;
+    const failed = unmetPrerequisites(text, {
+      attributes: atributos,
+      attrs,
+      level,
+      classLevels: Object.fromEntries(c.classes.map((cl) => [normalizeSearch(cl.name), cl.levels])),
+      trained: new Set(skills.filter((s) => s.trained).map((s) => normalizeSearch(s.name))),
+      abilities: new Set(c.abilities.filter((x) => x.id !== a.id).map((x) => normalizeSearch(x.name))),
+      knownAbility: (name) => rules.contents.some((rc) => rc.type === 'poder' && normalizeSearch(rc.title) === normalizeSearch(name)),
+    });
+    if (failed.length) issues.push({ id: `pre-requisito:${a.id}`, state: 'invalid', message: `${a.name}: pré-requisito não atendido (${failed.join('; ')}).` });
+  }
   // Exceções do mestre.
   const waived = new Set(c.exceptions);
   const finalIssues = issues.map((i) => (waived.has(i.id) ? { ...i, state: 'warning' as const, waived: true } : i));
@@ -502,6 +519,61 @@ function computeT20Sheet(
     levelByXp,
     nextLevelXp,
   };
+}
+
+/** "- **+1 PM:** aumenta o número de alvos em +1." → { cost: 1, text: "aumenta o número de alvos em +1." } */
+export function parseEnhancements(text: string): { cost: number; text: string }[] {
+  const out: { cost: number; text: string }[] = [];
+  for (const m of text.matchAll(/\*\*\+\s*(\d+)\s*PM:?\*\*:?\s*(.+)/g)) out.push({ cost: Number(m[1]), text: m[2]!.trim() });
+  return out;
+}
+
+export interface PrerequisiteContext {
+  attributes: Record<string, number>;
+  attrs: AttributeDef[];
+  level: number;
+  classLevels: Record<string, number>;
+  trained: Set<string>;
+  abilities: Set<string>;
+  /** O nome é de um poder do pacote? (só esses são verificados como "possui o poder"). */
+  knownAbility: (name: string) => boolean;
+}
+
+/**
+ * Verifica os pré-requisitos que dá para ler do texto: atributo mínimo ("Des 1"),
+ * perícia treinada, nível de personagem/classe e posse de outro poder. "A ou B"
+ * passa se qualquer um passar. Itens que não seguem esses formatos não são
+ * verificados (nunca reprovam). Retorna os itens não atendidos.
+ */
+export function unmetPrerequisites(text: string, ctx: PrerequisiteContext): string[] {
+  const check = (raw: string): boolean | null => {
+    const item = raw.trim().replace(/\.$/, '');
+    let m = item.match(/^([\p{L}]{3,})\s+([+\-–−]?\d+)$/u);
+    if (m) {
+      const id = attributeIdFromName(ctx.attrs, m[1]!);
+      return id ? (ctx.attributes[id] ?? 0) >= parseNumber(m[2]!) : null;
+    }
+    m = item.match(/^treinad[oa] em (.+)$/i);
+    if (m) {
+      const name = normalizeSearch(m[1]!.replace(/\s*\(.*\)\s*$/, ''));
+      return ctx.trained.has(name) || [...ctx.trained].some((t) => t.startsWith(`${name} `) || t.startsWith(`${name}(`));
+    }
+    m = item.match(/^(\d+)º nível de personagem/i);
+    if (m) return ctx.level >= Number(m[1]);
+    m = item.match(/^(\d+)º nível de ([\p{L}]+)$/iu);
+    if (m) return (ctx.classLevels[normalizeSearch(m[2]!)] ?? 0) >= Number(m[1]);
+    if (ctx.knownAbility(item)) return ctx.abilities.has(normalizeSearch(item));
+    return null;
+  };
+  const failed: string[] = [];
+  for (const part of text.split(/,\s*/)) {
+    // "treinado em Pontaria ou Luta": o prefixo vale para todas as alternativas.
+    const pre = part.trim().match(/^(treinad[oa] em )(.+)$/i);
+    const alts = (pre ? pre[2]!.split(/\s+ou\s+/i).map((x) => pre[1] + x) : part.split(/\s+ou\s+/i)).map(check);
+    if (alts.some((r) => r === true) || alts.every((r) => r === null)) continue;
+    if (alts.some((r) => r === false)) failed.push(part.trim());
+  }
+  return failed;
 }
 
 const support = createT20Support(T20_ATTRS, { pv: 'Pontos de Vida', pm: 'Pontos de Mana' });

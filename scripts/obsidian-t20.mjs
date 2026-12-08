@@ -381,7 +381,11 @@ for (const rel of listMd(`${D1}/Classes`).filter((r) => !r.endsWith('/Classes.md
   const progression = [];
   for (const m of all.matchAll(/^\|\s*(\d+)º\s*\|(.+)\|\s*$/gm)) {
     const cells = m[2].split('|').map((c) => c.trim()).filter((c) => c && c !== '—' && c !== '-');
-    progression.push({ level: Number(m[1]), ...(cells.length ? { note: cells.join(' · ').slice(0, 1000) } : {}) });
+    const step = { level: Number(m[1]), ...(cells.length ? { note: cells.join(' · ').slice(0, 1000) } : {}) };
+    // "Poder de guerreiro" na tabela da classe vira uma escolha de poder neste nível.
+    const pm = cells.join(', ').match(/poder de ([\p{L}]+)/iu);
+    if (pm) step.choices = [{ id: `poder-${Number(m[1])}`, label: `Poder de ${pm[1].toLowerCase()}`, count: 1, from: { type: 'poder' } }];
+    progression.push(step);
   }
   const mechanics = { fields };
   if (progression.length) mechanics.progression = progression.slice(0, 101);
@@ -1055,7 +1059,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.4.0',
+  version: '1.5.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques e custo de magias) e as tabelas do livro.',
