@@ -7,7 +7,7 @@ import { z } from 'zod';
 export const settingsSchema = {
   general: z.object({
     userName: z.string().max(80).default(''),
-    theme: z.enum(['noite', 'carmesim', 'pergaminho']).default('noite'),
+    theme: z.enum(['noite', 'carmesim', 'pergaminho']).default('pergaminho'),
     density: z.enum(['compacta', 'confortavel', 'espacosa']).default('confortavel'),
     cardSize: z.enum(['pequeno', 'medio', 'grande']).default('medio'),
     sidebarCollapsed: z.boolean().default(false),

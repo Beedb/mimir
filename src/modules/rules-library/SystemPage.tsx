@@ -8,7 +8,7 @@ import { useSettings } from '@/app/providers/SettingsProvider';
 import { getDb } from '@/core/database/db';
 import { recordSearch } from '@/core/settings/service';
 import { resolveSystem } from '@/systems/registry';
-import { Badge, Button, ButtonLink, CardLink, EmptyState, Icon, PageHeader, SearchInput, Select, uiStyles } from '@/shared/components/uiAll';
+import { Badge, Button, ButtonLink, EmptyState, PageHeader, SearchInput, Select, uiStyles } from '@/shared/components/uiAll';
 import { cx } from '@/shared/utilities/cx';
 import { normalizeSearch } from '@/shared/utilities/ids';
 import { SubjectCard } from './components/SubjectCard';
@@ -244,9 +244,7 @@ function HomePanel({
       </div>
       {recents.length > 0 && (
         <div>
-          <h3 className={s.sectionTitle}>
-            <Icon name="history" size={16} /> Consultados recentemente
-          </h3>
+          <h3 className={uiStyles.ruleTitle}>Consultados por último</h3>
           <div className={s.chips}>
             {recents.map((r) => (
               <Link key={r.id} className={s.chip} to={`/regras/${systemId}/assunto/${encodeURIComponent(r.targetId)}`}>
@@ -256,17 +254,17 @@ function HomePanel({
           </div>
         </div>
       )}
-      <div className={uiStyles.grid}>
+      <ul className={uiStyles.sumario}>
         {tops.map((t) => (
-          <CardLink key={t.id} to={`/regras/${systemId}?cat=${t.id}`} className={s.categoryCard} onClick={(e) => (e.preventDefault(), onPick(t.id))}>
-            <h3 className={s.categoryName}>{t.name}</h3>
-            {t.description && <p className={uiStyles.muted}>{t.description}</p>}
-            <span className={s.count}>
-              {t.count} assunto(s){t.subs ? ` · ${t.subs} subcategoria(s)` : ''}
-            </span>
-          </CardLink>
+          <li key={t.id} className={uiStyles.sumarioTop}>
+            <Link to={`/regras/${systemId}?cat=${t.id}`} onClick={(e) => (e.preventDefault(), onPick(t.id))}>
+              <span className={uiStyles.sumarioName}>{t.name}</span>
+              <span className={uiStyles.sumarioLead} />
+              <span className={uiStyles.sumarioNum}>{t.count}</span>
+            </Link>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

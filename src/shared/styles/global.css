@@ -43,8 +43,9 @@ h4 { font-size: var(--text-lg); }
 p { margin: 0 0 var(--space-3); }
 
 a {
-  color: var(--gold-strong);
-  text-decoration-color: var(--gold-dim, currentColor);
+  color: var(--link);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 a:hover { color: var(--accent-strong); }
@@ -93,8 +94,8 @@ textarea {
 /* Conteúdo Markdown renderizado (assuntos, documentos) */
 .prose {
   font-family: var(--font-serif);
-  font-size: calc(var(--text-lg) * 1.05);
-  line-height: 1.7;
+  font-size: calc(var(--text-lg) * 1.15);
+  line-height: 1.6;
   color: var(--text);
 }
 .prose h1,
@@ -108,7 +109,7 @@ textarea {
 .prose ol {
   margin: 0 0 var(--space-3);
 }
-.prose strong { color: var(--gold-strong); font-weight: 600; }
+.prose strong { color: var(--text); font-weight: 700; }
 .prose blockquote {
   margin: var(--space-4) 0;
   padding: var(--space-2) var(--space-4);

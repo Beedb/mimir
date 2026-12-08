@@ -59,9 +59,9 @@ export function GeneralSection() {
         <div className={s.fields}>
           <Field label="Tema" htmlFor="g-theme">
             <Select id="g-theme" value={g.theme} onChange={(e) => set({ theme: e.target.value as typeof g.theme })}>
-              <option value="noite">Noite (carvão e dourado)</option>
-              <option value="carmesim">Carmesim (vinho profundo)</option>
-              <option value="pergaminho">Pergaminho (claro)</option>
+              <option value="pergaminho">Livro (claro)</option>
+              <option value="noite">Noite (escuro)</option>
+              <option value="carmesim">Carmesim (escuro, vinho)</option>
             </Select>
           </Field>
           <Field label="Densidade visual" htmlFor="g-density">
@@ -79,7 +79,6 @@ export function GeneralSection() {
             </Select>
           </Field>
         </div>
-        <Checkbox label="Menu lateral recolhido" checked={g.sidebarCollapsed} onChange={(e) => set({ sidebarCollapsed: e.target.checked })} />
       </div>
       <div className={s.group}>
         <h3>Acessibilidade</h3>

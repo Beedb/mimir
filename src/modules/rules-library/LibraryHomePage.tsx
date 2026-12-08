@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import { getDb } from '@/core/database/db';
 import { getSystem, listSystems, resolveSystem } from '@/systems/registry';
-import { Badge, ButtonLink, CardLink, EmptyState, Icon, PageHeader, uiStyles } from '@/shared/components/uiAll';
+import { Badge, ButtonLink, EmptyState, PageHeader, uiStyles } from '@/shared/components/uiAll';
 import s from './library.module.css';
 
 export function LibraryHomePage() {
@@ -34,7 +34,7 @@ export function LibraryHomePage() {
         title="Biblioteca de Regras"
         subtitle="Escolha um sistema. O conteúdo vem dos pacotes instalados."
         actions={
-          <ButtonLink to="/pacotes" icon="cabinet">
+          <ButtonLink to="/pacotes">
             Gerenciar pacotes
           </ButtonLink>
         }
@@ -44,34 +44,28 @@ export function LibraryHomePage() {
         <h2 id="lib-systems" className="sr-only">
           Sistemas
         </h2>
-        <div className={uiStyles.grid} style={{ ['--card-min' as string]: '300px' }}>
+        <ul className={uiStyles.sumario}>
           {systems.map((sys) => {
             const c = data?.counts.get(sys.id);
             return (
-              <CardLink key={sys.id} to={`/regras/${sys.id}`} className={s.systemCard} ornate={sys.status === 'ativo'} style={{ ['--sys-accent' as string]: sys.accent }}>
-                <span className={s.sigil} aria-hidden="true">
-                  {sys.shortName}
-                </span>
-                <div>
-                  <h3 className={s.systemName}>{sys.name}</h3>
-                  <div className={s.systemMeta}>
-                    {sys.status === 'planejado' ? <Badge tone="warning">Adaptador pendente</Badge> : <Badge tone="valid">Adaptador ativo</Badge>}
-                    <span>{c ? `${c.subjects} assuntos · ${c.packages} pacote(s)` : 'Nenhum pacote'}</span>
-                  </div>
-                </div>
-              </CardLink>
+              <li key={sys.id} className={uiStyles.sumarioTop}>
+                <Link to={`/regras/${sys.id}`}>
+                  <span className={uiStyles.sumarioName}>{sys.name}</span>
+                  {sys.status === 'planejado' && <Badge tone="warning">Adaptador pendente</Badge>}
+                  <span className={uiStyles.sumarioLead} />
+                  <span className={uiStyles.sumarioNum}>{c ? `${c.subjects} assuntos · ${c.packages} ${c.packages === 1 ? 'pacote' : 'pacotes'}` : 'nenhum pacote'}</span>
+                </Link>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </section>
 
       {data && (data.favorites.length > 0 || data.recents.length > 0) ? (
         <>
           {data.favorites.length > 0 && (
             <section className={s.section}>
-              <h2 className={s.sectionTitle}>
-                <Icon name="star" size={18} /> Favoritos
-              </h2>
+              <h2 className={uiStyles.ruleTitle}>Favoritos</h2>
               <div className={s.chips}>
                 {data.favorites.map((f) => (
                   <Link key={f.id} to={linkTo(f.targetId)} className={s.chip}>
@@ -83,9 +77,7 @@ export function LibraryHomePage() {
           )}
           {data.recents.length > 0 && (
             <section className={s.section}>
-              <h2 className={s.sectionTitle}>
-                <Icon name="history" size={18} /> Consultados recentemente
-              </h2>
+              <h2 className={uiStyles.ruleTitle}>Consultados por último</h2>
               <div className={s.chips}>
                 {data.recents.map((r) => (
                   <Link key={r.id} to={linkTo(r.targetId)} className={s.chip}>

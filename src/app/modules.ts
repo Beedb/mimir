@@ -7,6 +7,8 @@ import type { IconName } from '@/shared/components/Icon';
 export interface ModuleInfo {
   id: string;
   label: string;
+  /** Rótulo curto do menu do topo (quando difere do rótulo). */
+  short?: string;
   path: string;
   icon: IconName;
   description: string;
@@ -42,10 +44,10 @@ export const MODULES: ModuleInfo[] = [
     group: 'principal',
     planned: ['Visão geral e participantes', 'Diário livre e registro estruturado de sessões', 'Pistas, missões, decisões e consequências', 'Transferência de personagens entre campanhas'],
   },
-  { id: 'libraries', label: 'Central de Bibliotecas', path: '/bibliotecas', icon: 'layers', description: 'Todas as bibliotecas em um só lugar.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
-  { id: 'rules', label: 'Biblioteca de Regras', path: '/regras', icon: 'grimoire', description: 'Consulta de regras e conteúdos dos sistemas.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
+  { id: 'libraries', label: 'Central de Bibliotecas', short: 'Bibliotecas', path: '/bibliotecas', icon: 'layers', description: 'Todas as bibliotecas em um só lugar.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
+  { id: 'rules', label: 'Biblioteca de Regras', short: 'Regras', path: '/regras', icon: 'grimoire', description: 'Consulta de regras e conteúdos dos sistemas.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
   { id: 'packages', label: 'Pacotes', path: '/pacotes', icon: 'cabinet', description: 'Instalar, criar e atualizar o conteúdo dos sistemas.', status: 'disponivel', phase: 3, group: 'bibliotecas' },
-  { id: 'documents', label: 'Biblioteca Documental', path: '/documentos', icon: 'book', description: 'PDF, EPUB, DOCX, ODT, Markdown e imagens com leitores, anotações e versões.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
+  { id: 'documents', label: 'Biblioteca Documental', short: 'Documentos', path: '/documentos', icon: 'book', description: 'PDF, EPUB, DOCX, ODT, Markdown e imagens com leitores, anotações e versões.', status: 'disponivel', phase: 4, group: 'bibliotecas' },
   {
     id: 'images',
     label: 'Imagens',
@@ -59,7 +61,7 @@ export const MODULES: ModuleInfo[] = [
   },
   {
     id: 'gm-tools',
-    label: 'Ferramentas do Mestre',
+    label: 'Ferramentas do Mestre', short: 'Mestre',
     path: '/mestre',
     icon: 'crown',
     description: 'Utilitários, geradores e preparação de sessões.',
@@ -81,7 +83,7 @@ export const MODULES: ModuleInfo[] = [
   },
   {
     id: 'npcs',
-    label: 'NPCs e Inimigos',
+    label: 'NPCs e Inimigos', short: 'NPCs',
     path: '/npcs',
     icon: 'skull',
     description: 'Fichas simples e avançadas, biblioteca pessoal e por campanha.',

@@ -1,54 +1,43 @@
 /*
- * Tokens visuais do Mímir: compêndio de mesa, escuro e sóbrio.
+ * Tokens visuais do Mímir: um livro de regras. Papel, tinta e um vermelho de
+ * rubrica. O tema padrão é claro (valor "pergaminho"); "noite" e "carmesim"
+ * são as versões escuras do mesmo sistema.
  * Todas as cores, espaçamentos, bordas, sombras e tipografia saem daqui.
  */
 :root {
-  /* Paleta base */
-  --color-coal: #121011;
-  --color-graphite: #181516;
-  --color-graphite-2: #1e1a1b;
-  --color-graphite-3: #272223;
-  --color-graphite-4: #312b2b;
-  --color-wine: #3d121b;
-  --color-wine-bright: #6b1d2b;
-  --color-crimson: #b3243a;
-  --color-crimson-bright: #d8354d;
-  --color-gold: #b08d4a;
-  --color-gold-bright: #d6b46c;
-  --color-gold-dim: #6e5a33;
-  --color-silver: #9d9a94;
-  --color-silver-bright: #c9c6bf;
-  --color-ivory: #ebe2cf;
-  --color-ivory-dim: #b6ab97;
-
-  /* Semântica */
-  --bg: var(--color-coal);
-  --bg-elevated: var(--color-graphite);
-  --surface: var(--color-graphite-2);
-  --surface-2: var(--color-graphite-3);
-  --surface-3: var(--color-graphite-4);
-  --border: #332d2d;
-  --border-strong: #4b4343;
+  /* Papel e tinta */
+  --bg: #f2ecdf;
+  --bg-elevated: #f7f2e8;
+  --surface: #f7f2e8;
+  --surface-2: #e9e1d0;
+  --surface-3: #ddd3bf;
+  --border: #d6cab4;
+  --border-strong: #a8977f;
   --border-ornate: var(--border-strong);
-  --text: var(--color-ivory);
-  --text-muted: var(--color-ivory-dim);
-  --text-faint: #7d7365;
-  --accent: var(--color-crimson);
-  --accent-strong: var(--color-crimson-bright);
-  --accent-soft: rgba(179, 36, 58, 0.16);
-  --gold: var(--color-gold);
-  --gold-strong: var(--color-gold-bright);
-  --gold-soft: rgba(176, 141, 74, 0.14);
-  --focus: var(--color-gold-bright);
+  --rule: #231a17;
+  --text: #231a17;
+  --text-muted: #5d4d44;
+  --text-faint: #75655a;
+  --link: #231a17;
+  --accent: #8e1c2e;
+  --accent-strong: #a8243a;
+  --accent-soft: rgba(142, 28, 46, 0.08);
+  --on-accent: #fff;
+  --ink: #231a17;
+  --on-ink: #f2ecdf;
+  --gold: #8a6a2c;
+  --gold-strong: #6e521d;
+  --gold-soft: rgba(138, 106, 44, 0.12);
+  --focus: #8e1c2e;
 
-  --success: #6f9a5b;
-  --warning: #d2a03c;
-  --danger: #d8354d;
-  --info: #7b97b8;
+  --success: #4d7a3a;
+  --warning: #9a6a12;
+  --danger: #a8243a;
+  --info: #3f6487;
 
-  --origin-official: var(--color-gold);
-  --origin-custom: #7b97b8;
-  --origin-homebrew: #a46cc0;
+  --origin-official: #8a6a2c;
+  --origin-custom: #3f6487;
+  --origin-homebrew: #2f6f62;
 
   /* Tipografia */
   --font-display: 'Cormorant Garamond', Georgia, serif;
@@ -79,19 +68,19 @@
   --space-8: calc(4rem * var(--density));
 
   /* Bordas e sombras */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
   --radius-pill: 999px;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.6);
-  --shadow-glow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 2px rgba(35, 26, 23, 0.12);
+  --shadow-md: 0 6px 18px rgba(35, 26, 23, 0.16);
+  --shadow-lg: 0 18px 48px rgba(35, 26, 23, 0.25);
+  --shadow-glow: none;
 
   /* Layout */
   --sidebar-width: 264px;
   --sidebar-collapsed: 72px;
-  --topbar-height: 60px;
+  --topbar-height: 0px;
   --content-max: 1280px;
   --card-min: 240px;
 
@@ -99,44 +88,55 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --duration: 180ms;
 
-  color-scheme: dark;
-}
-
-/* Tema carmesim: mais vinho e vermelho na superfície */
-:root[data-theme='carmesim'] {
-  --bg: #0f0709;
-  --bg-elevated: #170a0e;
-  --surface: #1e0d12;
-  --surface-2: #2a1118;
-  --surface-3: #37151f;
-  --border: #4c1e29;
-  --border-strong: #6b2a38;
-  --accent: var(--color-crimson-bright);
-}
-
-/* Tema pergaminho: claro, para leitura diurna */
-:root[data-theme='pergaminho'] {
   color-scheme: light;
-  --bg: #e9dfc9;
-  --bg-elevated: #f2ead8;
-  --surface: #f6f0e2;
-  --surface-2: #ece2cc;
-  --surface-3: #e0d3b8;
-  --border: #cbb994;
-  --border-strong: #a8916a;
-  --border-ornate: #a8834a;
-  --text: #2a1c18;
-  --text-muted: #5b4a3f;
-  --text-faint: #87766a;
-  --accent: #8e1c2e;
-  --accent-strong: #a8243a;
-  --accent-soft: rgba(142, 28, 46, 0.1);
-  --gold: #8a6a2c;
-  --gold-strong: #6e521d;
-  --gold-soft: rgba(138, 106, 44, 0.12);
-  --focus: #8e1c2e;
-  --shadow-md: 0 6px 18px rgba(60, 40, 20, 0.18);
-  --shadow-lg: 0 18px 48px rgba(60, 40, 20, 0.25);
+}
+
+/* Noite: o mesmo livro em papel escuro. */
+:root[data-theme='noite'],
+:root[data-theme='carmesim'] {
+  color-scheme: dark;
+  --bg: #161312;
+  --bg-elevated: #1c1817;
+  --surface: #1c1817;
+  --surface-2: #26211f;
+  --surface-3: #302a27;
+  --border: #3a3330;
+  --border-strong: #5a504a;
+  --rule: #b3a897;
+  --text: #ece4d4;
+  --text-muted: #b3a897;
+  --text-faint: #8c8072;
+  --link: #ece4d4;
+  --accent: #c94a55;
+  --accent-strong: #dc5c66;
+  --accent-soft: rgba(201, 74, 85, 0.14);
+  --ink: #ece4d4;
+  --on-ink: #161312;
+  --gold: #c8a96a;
+  --gold-strong: #d9bd84;
+  --gold-soft: rgba(200, 169, 106, 0.14);
+  --focus: #dc5c66;
+  --success: #7fae6a;
+  --warning: #d6a646;
+  --danger: #dc5c66;
+  --info: #8eaed1;
+  --origin-official: #c8a96a;
+  --origin-custom: #8eaed1;
+  --origin-homebrew: #6fb3a3;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.6);
+}
+
+/* Carmesim: papel escuro tingido de vinho. */
+:root[data-theme='carmesim'] {
+  --bg: #170b0e;
+  --bg-elevated: #1e0f13;
+  --surface: #1e0f13;
+  --surface-2: #2a1419;
+  --surface-3: #361a20;
+  --border: #4a2229;
+  --border-strong: #6b3039;
 }
 
 :root[data-density='compacta'] { --density: 0.8; }

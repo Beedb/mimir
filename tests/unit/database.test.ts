@@ -107,7 +107,7 @@ describe('configurações', () => {
     expect(s.general.fontScale).toBe(1);
     expect(s.general.userName).toBe('Ded');
     await resetSettingsSection('general');
-    expect((await loadSettings()).general.theme).toBe('noite');
+    expect((await loadSettings()).general.theme).toBe('pergaminho');
   });
 });
 

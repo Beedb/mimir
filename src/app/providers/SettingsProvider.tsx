@@ -33,7 +33,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--font-scale', String(g.fontScale));
     root.lang = g.language;
     const meta = document.querySelector('meta[name="theme-color"]');
-    meta?.setAttribute('content', g.theme === 'pergaminho' ? '#e9dfc9' : '#141113');
+    meta?.setAttribute('content', g.theme === 'pergaminho' ? '#f2ecdf' : '#161312');
   }, [g.theme, g.density, g.cardSize, g.highContrast, g.reduceMotion, g.fontScale, g.language]);
 
   return <Ctx.Provider value={{ settings, loaded: !!rows, update: updateSettings }}>{children}</Ctx.Provider>;
