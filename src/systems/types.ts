@@ -152,13 +152,25 @@ export interface SheetSpell {
   damageType?: string;
 }
 
+export interface SheetDamage {
+  /** Recurso que recebe o dano (PV). */
+  resource: string;
+  /** 0 = sem Evasão; 1 = Evasão; 2 = Evasão Aprimorada. */
+  evasion: number;
+  /** RD por tipo ("geral" = qualquer dano). */
+  rd: Record<string, number>;
+  immune: string[];
+  halvers: { key: string; label: string; cost: number }[];
+}
+
 /** Uso de habilidade com custo (Durão, Cura pelas Mãos…): uma opção por intensidade. */
 export interface SheetUse {
   key: string;
   label: string;
   source: string;
   /** spend: gasta PM; recover: recupera PM; temp: recebe PM temporários. */
-  effect: 'spend' | 'recover' | 'temp';
+  /** halve: gasta PM e reduz o dano sofrido à metade (aparece também no dano sofrido). */
+  effect: 'spend' | 'recover' | 'temp' | 'halve';
   options: { cost: number; roll?: string }[];
 }
 
@@ -203,6 +215,8 @@ export interface ComputedSheet {
   spellMarks?: { key: string; label: string; source: string }[];
   /** Habilidades usadas gastando (ou recuperando) PM. */
   uses?: SheetUse[];
+  /** Dados para calcular o dano sofrido (Evasão, RD por tipo, imunidades, metades). */
+  damage?: SheetDamage;
   /** Classes de dificuldade dos efeitos do personagem. */
   dcs?: SheetDcs;
   strikes?: SheetStrike[];
@@ -240,9 +254,15 @@ export interface SheetStrike {
   name: string;
   /** Linha de ataque usada como base (id em `attacks`). */
   itemId?: string;
-  effects: { key: string; label: string; cost: number; max: number; value: number; text: string }[];
+  effects: { key: string; label: string; cost: number; max: number; value: number; text: string; advantage?: boolean; lifeCost?: number; maxLifeFraction?: number }[];
   /** Custo total em PM (mínimo 1). */
   cost: number;
+  /** Teste de ataque com dois dados, usando o melhor (Preciso). */
+  advantage?: boolean;
+  /** PV perdidos ao usar (Sacrifício). */
+  lifeCost?: number;
+  /** Só pode ser usado com PV ≤ esta fração do máximo (Perto da Morte). */
+  maxLifeFraction?: number;
   attack?: SheetAttack;
 }
 

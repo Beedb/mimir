@@ -3,6 +3,7 @@
  * alterações pelo `update` (sempre com resumo para o histórico).
  */
 import { finalSpellCost } from '@/systems/spellCost';
+import { DAMAGE_TYPES, damageTaken, type DamageSave } from '@/systems/damage';
 import { PortraitImg, PortraitPicker } from '@/modules/images/Portrait';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -30,6 +31,13 @@ export interface BlockProps {
 }
 
 const subjectLink = (system: string, uid?: string) => (uid ? `/regras/${system}/assunto/${encodeURIComponent(uid)}` : undefined);
+
+const SAVE_LABELS: Record<DamageSave, string> = {
+  none: 'Sem teste de resistência',
+  reflexosPassou: 'Passou em Reflexos (metade)',
+  reflexosFalhou: 'Falhou em Reflexos',
+  outroPassou: 'Passou em outro teste (metade)',
+};
 
 function NameLink({ system, uid, children }: { system: string; uid?: string; children: ReactNode }) {
   const to = subjectLink(system, uid);
@@ -240,6 +248,36 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
 
   const derived = adapter.derivedKeys.filter((k) => k.key in sheet.derived.values && !['pvMax', 'pmMax', 'meioNivel'].includes(k.key));
 
+  // Dano sofrido com teste de resistência, Evasão, metades (Durão), RD por tipo e imunidades.
+  const dmg = sheet.damage;
+  const [dmgOpts, setDmgOpts] = useState<{ type: string; save: DamageSave; halvers: string[] }>({ type: 'geral', save: 'none', halvers: [] });
+  const pmRes = sheet.resources.find((x) => x.id === adapter.character?.spellResource);
+  const taken = (raw: number) =>
+    dmg ? damageTaken({ amount: raw, type: dmgOpts.type, save: dmgOpts.save, halvings: dmgOpts.halvers.length, evasion: dmg.evasion, rd: dmg.rd, immune: dmg.immune }) : raw;
+  const rdFor = (t: string) => (!dmg || t === 'perdaVida' ? 0 : (dmg.rd.geral ?? 0) + (t !== 'geral' ? (dmg.rd[t] ?? 0) : 0));
+  const applyDamage = async (raw: number) => {
+    const r = sheet.resources.find((x) => x.id === dmg!.resource);
+    if (!r || raw <= 0) return;
+    const final = taken(raw);
+    const used = dmg!.halvers.filter((h) => dmgOpts.halvers.includes(h.key));
+    const pmCost = used.reduce((a, h) => a + h.cost, 0);
+    let { current, temp } = r;
+    const fromTemp = Math.min(temp, final);
+    temp -= fromTemp;
+    current -= final - fromTemp;
+    if (current <= 0 && r.current > 0) {
+      const ok = await confirm({ title: `${r.label} chegarão a ${current}`, message: <p>Confirmar dano de {final}?</p>, confirmLabel: 'Confirmar', danger: true });
+      if (!ok) return;
+    }
+    const res = { ...c.resources, [r.id]: { current, temp } };
+    if (pmCost && pmRes) res[pmRes.id] = { current: pmRes.current - pmCost, temp: pmRes.temp };
+    const type = DAMAGE_TYPES.find((t) => t.id === dmgOpts.type)?.label ?? dmgOpts.type;
+    const notes = [dmgOpts.type !== 'geral' ? type : '', SAVE_LABELS[dmgOpts.save] && dmgOpts.save !== 'none' ? SAVE_LABELS[dmgOpts.save] : '', ...used.map((h) => `${h.label} (−${h.cost} ${pmRes?.label ?? 'PM'})`)].filter(Boolean);
+    await update({ resources: res }, `Dano: ${final} ${r.label}${final !== raw || notes.length ? ` (${raw}${notes.length ? `; ${notes.join('; ')}` : ''})` : ''} (${r.current} → ${current})`);
+    setAmounts((a) => ({ ...a, [r.id]: '' }));
+    setDmgOpts((o) => ({ ...o, halvers: [] }));
+  };
+
   const setSituation = (key: string, label: string, value: number) =>
     update({ situations: { ...(c.situations ?? {}), [key]: value } }, value ? `${label}: ligada${value > 1 ? ` (${value})` : ''}` : `${label}: desligada`);
 
@@ -426,7 +464,11 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
               value={amounts[r.id] ?? ''}
               onChange={(e) => setAmounts({ ...amounts, [r.id]: e.target.value })}
             />
-            <Button size="sm" variant="danger" onClick={() => changeResource(r.id, -(Number(amounts[r.id]) || 0), r.id === 'pv' ? 'Dano' : 'Gasto')}>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => (dmg?.resource === r.id ? applyDamage(Number(amounts[r.id]) || 0) : changeResource(r.id, -(Number(amounts[r.id]) || 0), r.id === 'pv' ? 'Dano' : 'Gasto'))}
+            >
               {r.id === 'pv' ? 'Dano' : 'Gastar'}
             </Button>
             <Button size="sm" onClick={() => changeResource(r.id, Number(amounts[r.id]) || 0, r.id === 'pv' ? 'Cura' : 'Recuperação')}>
@@ -443,6 +485,40 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
               Restaurar
             </Button>
           </div>
+          {dmg?.resource === r.id && (
+            <div className={uiStyles.row} role="group" aria-label="Dano sofrido">
+              <Select aria-label="Tipo de dano" value={dmgOpts.type} onChange={(e) => setDmgOpts({ ...dmgOpts, type: e.target.value })}>
+                {DAMAGE_TYPES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                    {dmg.immune.includes(t.id) ? ' — imune' : rdFor(t.id) ? ` — RD ${rdFor(t.id)}` : ''}
+                  </option>
+                ))}
+              </Select>
+              <Select aria-label="Teste de resistência" value={dmgOpts.save} onChange={(e) => setDmgOpts({ ...dmgOpts, save: e.target.value as DamageSave })}>
+                {(Object.keys(SAVE_LABELS) as DamageSave[]).map((k) => (
+                  <option key={k} value={k}>
+                    {SAVE_LABELS[k]}
+                    {k === 'reflexosPassou' && dmg.evasion >= 1 ? ' (Evasão: nenhum dano)' : ''}
+                    {k === 'reflexosFalhou' && dmg.evasion >= 2 ? ' (Evasão Aprimorada: metade)' : ''}
+                  </option>
+                ))}
+              </Select>
+              {dmg.halvers.map((h) => (
+                <Checkbox
+                  key={h.key}
+                  label={`${h.label} (${h.cost} ${pmRes?.id.toUpperCase() ?? 'PM'})`}
+                  checked={dmgOpts.halvers.includes(h.key)}
+                  onChange={(e) => setDmgOpts({ ...dmgOpts, halvers: e.target.checked ? [...dmgOpts.halvers, h.key] : dmgOpts.halvers.filter((x) => x !== h.key) })}
+                />
+              ))}
+              {(Number(amounts[r.id]) || 0) > 0 && (
+                <span aria-label="Dano a sofrer">
+                  Sofre <strong>{taken(Number(amounts[r.id]) || 0)}</strong>
+                </span>
+              )}
+            </div>
+          )}
         </div>
       ))}
 
@@ -818,11 +894,29 @@ function StrikeEditor({ st, c, sheet, adapter, update, roll }: Pick<BlockProps, 
   const save = (patch: Partial<typeof conf>, summary: string) => update({ strikes: { ...(c.strikes ?? {}), [st.abilityId]: { ...conf, ...patch } } }, summary);
   const setEffect = (key: string, label: string, value: number) => save({ effects: { ...conf.effects, [key]: value } }, `${st.name}: ${label} ${value ? `(${value})` : 'removido'}`);
   const pm = sheet.resources.find((r) => r.id === adapter.character?.spellResource);
+  const pv = sheet.damage ? sheet.resources.find((r) => r.id === sheet.damage!.resource) : undefined;
   const use = async () => {
     if (!pm) return;
     const after = pm.current - st.cost;
-    const ok = await confirm({ title: `Usar ${st.name}`, message: <p>Gastar <strong>{st.cost}</strong> {pm.label} ({pm.current} → {after}).</p>, confirmLabel: 'Usar', danger: after < 0 });
-    if (ok) await update({ resources: { ...c.resources, [pm.id]: { current: after, temp: pm.temp } } }, `${st.name}: −${st.cost} ${pm.label}`);
+    // Perto da Morte: só com um quarto dos PV ou menos. Sacrifício: perde PV ao usar.
+    const limit = pv && st.maxLifeFraction ? Math.floor(pv.max * st.maxLifeFraction) : undefined;
+    const tooHealthy = limit !== undefined && pv!.current > limit;
+    const ok = await confirm({
+      title: `Usar ${st.name}`,
+      message: (
+        <p>
+          Gastar <strong>{st.cost}</strong> {pm.label} ({pm.current} → {after}).
+          {st.lifeCost && pv ? ` Perde ${st.lifeCost} ${pv.label} (${pv.current} → ${pv.current - st.lifeCost}).` : ''}
+          {tooHealthy ? ` Só pode ser usado com ${limit} ${pv!.label} ou menos.` : ''}
+        </p>
+      ),
+      confirmLabel: 'Usar',
+      danger: after < 0 || tooHealthy,
+    });
+    if (!ok) return;
+    const res = { ...c.resources, [pm.id]: { current: after, temp: pm.temp } };
+    if (st.lifeCost && pv) res[pv.id] = { current: pv.current - st.lifeCost, temp: pv.temp };
+    await update({ resources: res }, `${st.name}: −${st.cost} ${pm.label}${st.lifeCost && pv ? `, −${st.lifeCost} ${pv.label}` : ''}`);
   };
   return (
     <section className={s.strike} aria-label={st.name}>
@@ -859,7 +953,7 @@ function StrikeEditor({ st, c, sheet, adapter, update, roll }: Pick<BlockProps, 
       </div>
       {st.attack && (
         <div className={uiStyles.row}>
-          <Button size="sm" icon="dice" onClick={() => roll(`${adapter.character?.testDice ?? '1d20'} + ${st.attack!.attack}`, `Ataque: ${st.attack!.name}`)}>
+          <Button size="sm" icon="dice" onClick={() => roll(`${st.advantage && (adapter.character?.testDice ?? '1d20') === '1d20' ? '2d20kh1' : (adapter.character?.testDice ?? '1d20')} + ${st.attack!.attack}`, `Ataque: ${st.attack!.name}`)}>
             Ataque {signed(st.attack.attack)}
           </Button>
           <Button size="sm" icon="dice" onClick={() => roll(st.attack!.damage, `Dano: ${st.attack!.name}`)}>

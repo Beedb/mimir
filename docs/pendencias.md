@@ -85,9 +85,14 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   Dracônica Superior e os poderes cujo texto diz "pode gastar … N PM" (o primeiro custo do texto). Magias com
   "XdY pontos de dano (de tipo)" na descrição ganham rolagem de dano (`danoMagia`; o primeiro dano do texto) e
   `magia.danoPorDado` (Dracônica Aprimorada, automática pelo tipo de dano ou pela marca). Custo à metade é
-  aplicado depois dos aprimoramentos escolhidos (`finalSpellCost`). Sílfide: pairar 9m e voo 12m (botão). Ficam
-  só no texto, por não mudarem número da ficha: Evasão e Evasão Aprimorada, efeitos do Golpe Pessoal sem número
-  (Amplo, Atordoante…) e os efeitos narrativos dos usos (o botão só cobra o PM e rola).
+  aplicado depois dos aprimoramentos escolhidos (`finalSpellCost`). Sílfide: pairar 9m e voo 12m (botão). Dano
+  sofrido (`src/systems/damage.ts`, a "Ordem" de Regras do Jogo): tipo de dano, teste de resistência (Evasão pelo
+  alvo `evasao`: 1 zera ao passar em Reflexos, 2 também reduz à metade ao falhar), usos com efeito "metade" (Durão,
+  cobra o PM junto), RD geral + do tipo, imunidade e perda de vida (ignora RD). "CD For", "CD Car"… nos textos
+  dos efeitos do Golpe Pessoal e dos usos aparecem calculadas. Golpe Pessoal: Preciso rola 2d20 e fica com o
+  maior, Sacrifício cobra os PV ao usar, Perto da Morte avisa acima de 1/4 dos PV (marcas no 6º campo de
+  `efeitosGolpe`). O resto dos efeitos (Amplo, Distante, Impactante, Penetrante contra a RD do alvo…) e dos usos
+  depende do alvo ou da cena: fica com a descrição na ficha.
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas

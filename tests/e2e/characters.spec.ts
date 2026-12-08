@@ -90,6 +90,12 @@ test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano 
   await expect(page.getByText('Cura Teste — 2d8+2')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Usar Cura Teste (2 PM)' })).toBeVisible();
 
+  // Dano sofrido: com Escudo, RD 2 + fogo 5 e Evasão Aprimorada; 20 de fogo, falhou em Reflexos → 10 − 7 = 3.
+  await page.getByLabel('Quantidade de Pontos de Vida').fill('20');
+  await page.getByLabel('Tipo de dano').selectOption('fogo');
+  await page.getByLabel('Teste de resistência').selectOption('reflexosFalhou');
+  await expect(page.getByLabel('Dano a sofrer')).toHaveText('Sofre 3');
+
   // Lista de personagens.
   await page.goto('./#/personagens');
   await expect(page.getByText('Herói de Teste')).toBeVisible();

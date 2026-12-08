@@ -97,13 +97,18 @@ export function characterTestPackage(): PackageInput {
             marcasMagia: ['marcada|Marcada (–1)'],
             contaComoTormenta: 'escolha.estilo_lanca',
             situacoes: ['postura|Postura|1|1||escolha.estilo_escudo > 0', 'alta|Alta (5º nível)|1|5'],
-            usos: ['cura|Cura Teste|n|1|2|{n}d8+{n}', 'firme|Firme|3|1', 'folego|Fôlego|1|1|1|||recupera', 'alto|Alto Uso|9|5'],
+            usos: ['cura|Cura Teste|n|1|2|{n}d8+{n}', 'firme|Firme|3|1', 'folego|Fôlego|1|1|1|||recupera', 'alto|Alto Uso|9|5', 'resiste|Resiste (CD Con)|2|1|1||escolha.estilo_escudo > 0|metade'],
           },
           modifiers: [
             { target: 'custoMagia', op: 'add', value: '-1', condition: 'magia.marca.marcada > 0' },
             { target: 'deslocamentos.voo', op: 'add', value: '9', condition: 'escolha.estilo_escudo > 0' },
             { target: 'deslocamentos.voo', op: 'add', value: '12', condition: 'escolha.estilo_escudo > 0 and situacao.postura > 0' },
             { target: 'manobra', op: 'add', value: '2', condition: 'escolha.estilo_lanca > 0' },
+            { target: 'resistencias.rd', op: 'add', value: '2', condition: 'escolha.estilo_escudo > 0' },
+            { target: 'resistencias.rdFogo', op: 'add', value: '5', condition: 'escolha.estilo_escudo > 0' },
+            { target: 'resistencias.imuneFrio', op: 'add', value: '1', condition: 'escolha.estilo_escudo > 0' },
+            { target: 'evasao', op: 'add', value: '2', condition: 'escolha.estilo_escudo > 0' },
+            { target: 'evasao', op: 'add', value: '1', condition: 'escolha.estilo_escudo > 0' },
             { target: 'magia.danoPorDado', op: 'add', value: '1', condition: 'escolha.estilo_lanca > 0 and magia.dano.fogo > 0' },
             { target: 'pericias.alerta', op: 'add', value: '1', condition: 'situacao.alta > 0' },
             { target: 'defesa', op: 'add', value: '1', condition: 'situacao.alta > 0 and possui.veneno_teste > 0' },
@@ -249,7 +254,7 @@ export function characterTestPackage(): PackageInput {
         category: 'magia',
         sections: [],
         mechanics: {
-          fields: { efeitosGolpe: ['bruto|Bruto|1|1|Um dado a mais.', 'certeiro|Certeiro|2|2|Margem +2 por vez.', 'lento|Lento|-2|1|Ação completa.'] },
+          fields: { efeitosGolpe: ['bruto|Bruto|1|1|Um dado a mais.', 'certeiro|Certeiro|2|2|Margem +2 por vez.', 'lento|Lento|-2|1|Ação completa.', 'mira|Mira|1|1|Dois dados; Fortitude CD For anula.|vantagem', 'sangue|Sangue|1|1|Perde 5 PV.|perdaPV:5', 'ultimo|Último|0|1|Só ferido.|limitePV:0.25'] },
           modifiers: [
             { target: 'dano.dados', op: 'add', value: 'golpe.bruto', condition: 'golpe.bruto > 0' },
             { target: 'critico.margem', op: 'add', value: '2 * golpe.certeiro', condition: 'golpe.certeiro > 0' },

@@ -107,7 +107,10 @@ export const EFEITOS = {
     // Esquiva Sagaz (3º): +1 na Defesa e em Reflexos, +1 a cada quatro níveis; não de armadura pesada.
     add('defesa', '1 + floor((niveis.bucaneiro - 3) / 4)', 'niveis.bucaneiro >= 3 and not(equipamento.armaduraPesada)'),
     add('pericias.reflexos', '1 + floor((niveis.bucaneiro - 3) / 4)', 'niveis.bucaneiro >= 3 and not(equipamento.armaduraPesada)'),
+    // Evasão (2º) e Evasão Aprimorada (10º): exigem liberdade de movimentos (não de armadura pesada).
+    add('evasao', 'if(niveis.bucaneiro >= 10, 2, 1)', 'niveis.bucaneiro >= 2 and not(equipamento.armaduraPesada)'),
   ],
+  ladino: [add('evasao', 'if(niveis.ladino >= 10, 2, 1)', 'niveis.ladino >= 2 and not(equipamento.armaduraPesada)')],
   cacador: pericias(['sobrevivencia'], 2), // Rastreador: +2 em Sobrevivência
   'poder-guerreiro-arqueiro': [add('dano', 'min(atributos.sab, nivel)', 'arma.distancia')], // arma à distância: soma Sabedoria no dano (limitado pelo nível)
   'poder-cacador-arqueiro': [add('dano', 'min(atributos.sab, nivel)', 'arma.distancia')],
@@ -274,7 +277,7 @@ export const USOS = {
   bucaneiro: ['panache|Panache (crítico ou inimigo a 0 PV)|1|5|1|||recupera', 'sorteNimb|Sorte de Nimb (rolar de novo; 11+ = 20 natural)|5|20'],
   cavaleiro: ['resoluto|Resoluto (refazer resistência contra condição, +5)|1|11', 'bravuraFinal|Bravura Final (continuar de pé a 0 PV)|3|20'],
   clerigo: ['maoDivindade|Mão da Divindade (três magias divinas)|15|20'],
-  guerreiro: ['durao|Durão (dano à metade)|3|3', 'ataqueExtra|Ataque Extra|2|6'],
+  guerreiro: ['durao|Durão (dano à metade)|3|3||||metade', 'ataqueExtra|Ataque Extra|2|6'],
   lutador: ['golpeRelampago|Golpe Relâmpago (ataque desarmado adicional)|1|1'],
   nobre: [
     // Palavras Afiadas: 2d6 de dano psíquico não letal; a cada quatro níveis, +1 PM para +2d6 (tabela da classe).

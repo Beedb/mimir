@@ -1136,7 +1136,13 @@ for (const [id, ataques] of Object.entries(ATAQUES)) {
     const n = Number((/(-?\d+)\s*PM/.exec(custo) ?? [])[1] ?? 0);
     const max = /duas vezes/.test(m[3]) ? 2 : /mais vezes/.test(m[3]) ? 5 : 1;
     const rot = /custo da magia/i.test(custo) ? `${nome} (+ custo da magia)` : nome;
-    efeitos.push(`${slug(nome).replace(/-(.)/g, (_, c) => c.toUpperCase())}|${rot}|${n}|${max}|${m[3].trim().slice(0, 300)}`);
+    // Marcas: Preciso ("rola dois dados e usa o melhor"), Sacrifício ("perde 10 PV"), Perto da Morte ("um quarto de seus PV").
+    const flags = [
+      /rola dois dados e usa o melhor/i.test(m[3]) ? 'vantagem' : '',
+      /perde (\d+) PV/i.test(m[3]) ? `perdaPV:${/perde (\d+) PV/i.exec(m[3])[1]}` : '',
+      /um quarto de seus PV/i.test(m[3]) ? 'limitePV:0.25' : '',
+    ].filter(Boolean).join(',');
+    efeitos.push(`${slug(nome).replace(/-(.)/g, (_, c) => c.toUpperCase())}|${rot}|${n}|${max}|${m[3].trim().replace(/\|/g, '/').slice(0, 300)}|${flags}`);
   }
   const e = entries.find((x) => x.id === 'poder-guerreiro-golpe-pessoal');
   if (e && efeitos.length) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), efeitosGolpe: efeitos } };
@@ -1266,7 +1272,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.14.0',
+  version: '1.15.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques, CD e custo de magias) e as tabelas do livro.',

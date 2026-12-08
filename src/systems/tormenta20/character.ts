@@ -23,6 +23,7 @@ import type {
   SheetIssue,
   SheetChoice,
   SheetUse,
+  SheetDamage,
   SheetResistance,
   SheetSkill,
   SheetSituation,
@@ -525,7 +526,7 @@ function computeT20Sheet(
 
   const globalFormulas = Object.fromEntries(Object.entries(formulas).filter(([k]) => !PER_ITEM.has(k)));
   // Alvos avaliados fora do cálculo global: por arma (ataque, dano, crítico), resistências e CD de magias.
-  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t.startsWith('custoMagia') || t.startsWith('magia.') || t === 'cdVeneno' || t === 'manobra' || t.startsWith('deslocamentos.') || t.startsWith('atributos.');
+  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t.startsWith('custoMagia') || t.startsWith('magia.') || t === 'evasao' || t === 'cdVeneno' || t === 'manobra' || t.startsWith('deslocamentos.') || t.startsWith('atributos.');
   const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && !isAttackTarget(m.target));
   const globalOverrides = Object.fromEntries(Object.entries(c.overrides).filter(([k]) => !k.startsWith('pericias.')));
   const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides, missing });
@@ -689,12 +690,27 @@ function computeT20Sheet(
   const strikes: SheetStrike[] = strikeAbilities.map(({ a, e }) => {
     const conf = c.strikes?.[a.id];
     const effects = list(fieldsOf(e).efeitosGolpe).map((raw) => {
-      const [key = '', label = key, cost = '0', max = '1', text = ''] = raw.split('|').map((x) => x.trim());
+      // Marcas (6º campo): "vantagem" (rola dois dados), "perdaPV:N" (perde N PV ao usar), "limitePV:F" (só com PV ≤ F do máximo).
+      const [key = '', label = key, cost = '0', max = '1', text = '', flags = ''] = raw.split('|').map((x) => x.trim());
       const m = Math.max(1, Number(max) || 1);
-      return { key, label, cost: Number(cost) || 0, max: m, value: Math.max(0, Math.min(m, Math.floor(conf?.effects?.[key] ?? 0))), text };
+      const flag = (name: string) => flags.split(',').map((f) => f.split(':')).find(([n]) => n === name);
+      return {
+        key,
+        label,
+        cost: Number(cost) || 0,
+        max: m,
+        value: Math.max(0, Math.min(m, Math.floor(conf?.effects?.[key] ?? 0))),
+        text,
+        ...(flag('vantagem') ? { advantage: true } : {}),
+        ...(flag('perdaPV') ? { lifeCost: Number(flag('perdaPV')![1]) || 0 } : {}),
+        ...(flag('limitePV') ? { maxLifeFraction: Number(flag('limitePV')![1]) || 0 } : {}),
+      };
     });
     // "A soma deles será o custo do Golpe Pessoal (mínimo 1 PM)."
     const cost = Math.max(1, effects.reduce((sum, x) => sum + x.cost * x.value, 0));
+    const chosen = effects.filter((x) => x.value > 0);
+    const lifeCost = chosen.reduce((sum, x) => sum + (x.lifeCost ?? 0) * x.value, 0);
+    const limits = chosen.map((x) => x.maxLifeFraction).filter((x): x is number => !!x);
     const golpe = { ...golpeZero, ...Object.fromEntries(effects.map((x) => [x.key, x.value])) };
     const base = allSpecs.find((w) => w.id === conf?.itemId) ?? allSpecs[0];
     return {
@@ -703,6 +719,9 @@ function computeT20Sheet(
       itemId: base?.id,
       effects,
       cost,
+      ...(chosen.some((x) => x.advantage) ? { advantage: true } : {}),
+      ...(lifeCost ? { lifeCost } : {}),
+      ...(limits.length ? { maxLifeFraction: Math.min(...limits) } : {}),
       attack: base ? buildAttack({ ...base, id: `golpe:${a.id}`, name: `${a.name} (${base.name})`, golpe }) : undefined,
     };
   });
@@ -749,6 +768,16 @@ function computeT20Sheet(
       ...(hasPoison ? { poison: dcFor('int') + sumFor('cdVeneno', fullCtx) } : {}),
     };
   }
+
+  // "CD For", "CD Car"… nos textos dos golpes e dos usos viram o número (10 + metade do nível + atributo).
+  const withDcs = (text: string) =>
+    dcs
+      ? text.replace(/\bCD (For|Des|Con|Int|Sab|Car)\b/g, (whole, abbr: string) => {
+          const d = dcs!.attributes.find((x) => x.abbr.toLowerCase() === abbr.toLowerCase());
+          return d ? `CD ${d.value}` : whole;
+        })
+      : text;
+  for (const st of strikes) for (const ef of st.effects) ef.text = withDcs(ef.text);
 
   // Custo das magias: "custoMagia" e "custoMagia.<escola>" (negativos são reduções, que "não são cumulativas": vale a maior);
   // "custoMagia.metade" reduz à metade depois das reduções (arredondando para baixo). "Uma habilidade nunca pode ter seu
@@ -823,8 +852,23 @@ function computeT20Sheet(
         const roll = rollT ? rollT.replace(/\{([^}]+)\}/g, (_m, ex: string) => String(Math.floor(safeEval(ex, c2, `rolagem de ${label}`)))) : '';
         return { cost: Math.max(0, Math.floor(safeEval(costExpr, c2, `custo de ${label}`))), ...(roll ? { roll } : {}) };
       });
-      uses.push({ key, label, source, effect: effect === 'recupera' ? 'recover' : effect === 'temp' ? 'temp' : 'spend', options });
+      uses.push({ key, label: withDcs(label), source, effect: effect === 'recupera' ? 'recover' : effect === 'temp' ? 'temp' : effect === 'metade' ? 'halve' : 'spend', options });
     }
+
+  // Dano sofrido: Evasão (alvo "evasao": 1 = Evasão, 2 = aprimorada; vale o maior), RD geral e por tipo, imunidades
+  // e os usos que reduzem o dano à metade (Durão).
+  const evasion = Math.max(0, ...modifiers.filter((m) => m.target === 'evasao' && m.op === 'add' && applies(m, fullCtx)).map((m) => safeEval(m.value, fullCtx, 'evasão')));
+  const rdOf: Record<string, number> = {};
+  const immune: string[] = [];
+  for (const r of resistances) {
+    if (r.key === 'rd') rdOf.geral = r.value;
+    else if (/^rd[A-Z]/.test(r.key)) rdOf[normalizeSearch(r.key.slice(2))] = r.value;
+    else if (/^imune[A-Z]/.test(r.key) && r.value > 0) immune.push(normalizeSearch(r.key.slice(5)));
+  }
+  const pvResource = rules.resources.find((r) => r.id === 'pv')?.id ?? rules.resources[0]?.id;
+  const damage: SheetDamage | undefined = pvResource
+    ? { resource: pvResource, evasion, rd: rdOf, immune, halvers: uses.filter((u) => u.effect === 'halve').map((u) => ({ key: u.key, label: u.label, cost: u.options[0]!.cost })) }
+    : undefined;
 
   // Recursos.
   const resources = rules.resources.map((r) => {
@@ -945,6 +989,7 @@ function computeT20Sheet(
     ...(choices.length ? { choices } : {}),
     ...(spellMarks.length ? { spellMarks } : {}),
     ...(uses.length ? { uses } : {}),
+    ...(damage ? { damage } : {}),
     ...(dcs ? { dcs } : {}),
     ...(strikes.length ? { strikes } : {}),
   };

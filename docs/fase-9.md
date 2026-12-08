@@ -42,7 +42,8 @@ custo de aprimoramentos de magias.
   Sagradas, capacidades de 20º nível) e custo das magias; na v1.13.0, escolhas permanentes (caminho, linhagens do
   feiticeiro, Caminho do Cavaleiro, Bênção da Justiça, Especialista), marcas de magia, deslocamentos especiais,
   tamanho e teste de manobra; na v1.14.0, usos com PM (botões com intensidade e rolagem), dano das magias e
-  custo à metade depois dos aprimoramentos. Detalhes e o que ficou de fora em `pendencias.md`.
+  custo à metade depois dos aprimoramentos; na v1.15.0, dano sofrido (Evasão, Durão, RD por tipo, imunidade),
+  CD calculada nos textos e Preciso/Sacrifício/Perto da Morte no Golpe Pessoal. Detalhes em `pendencias.md`.
 
 ### C. Material para os jogadores
 Exportar uma "visão do jogador" autossuficiente (mapa público, fichas, handouts, resumo de sessões) como

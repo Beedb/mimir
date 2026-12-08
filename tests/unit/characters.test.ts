@@ -24,6 +24,7 @@ import { tormenta20 } from '@/systems/tormenta20/adapter';
 import { addDice, averageDice, formatCritical, parseCritical, parseEnhancements, parseRaceBonuses, stepDamage, unmetPrerequisites } from '@/systems/tormenta20/character';
 import type { CharacterRecord } from '@/core/characters/types';
 import { finalSpellCost } from '@/systems/spellCost';
+import { damageTaken } from '@/systems/damage';
 
 const support = tormenta20.character!;
 let rules: SystemRules;
@@ -287,7 +288,7 @@ describe('efeitos de poderes (dados fictícios)', () => {
           ['dano.passo', 'dano.dados', 'critico.margem', 'critico.multiplicador', 'cdMagia', 'cdVeneno'].includes(m.target) ||
           /^cdMagia\.[a-z]+$/.test(m.target) ||
           /^custoMagia(\.[a-z]+)?$/.test(m.target) ||
-          m.target === 'manobra' || m.target === 'magia.danoPorDado' ||
+          m.target === 'manobra' || m.target === 'magia.danoPorDado' || m.target === 'evasao' ||
           /^deslocamentos\.(voo|natacao|escalada|pairar)$/.test(m.target) ||
           /^atributos\.(for|des|con|int|sab|car)$/.test(m.target) ||
           /^resistencias\.[a-zA-Z]+$/.test(m.target) || (m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target));
@@ -530,6 +531,34 @@ describe('desarmado, armas naturais, formas, Golpe Pessoal e CDs (dados fictíci
     expect(finalSpellCost(4 + 3, -1, true)).toBe(3); // aprimoramento de +3 PM entra antes da metade
     expect(finalSpellCost(4, 0, false)).toBe(4);
     expect(finalSpellCost(1, -5, false)).toBe(1);
+  });
+
+  it('dano sofrido: ordem do livro (resistência, metades, RD), Evasão e imunidade', () => {
+    const base = { amount: 26, type: 'fogo', save: 'none' as const, halvings: 0, evasion: 0, rd: { fogo: 10 }, immune: [] as string[] };
+    // Exemplo de "Ordem" (Regras do Jogo): Bola de Fogo de 26, redução de fogo 10, Durão.
+    expect(damageTaken({ ...base, save: 'reflexosPassou', halvings: 1 })).toBe(0);
+    expect(damageTaken({ ...base, save: 'reflexosPassou' })).toBe(3);
+    expect(damageTaken({ ...base, halvings: 1 })).toBe(3);
+    expect(damageTaken(base)).toBe(16);
+    expect(damageTaken({ ...base, rd: {}, save: 'reflexosPassou', evasion: 1 })).toBe(0);
+    expect(damageTaken({ ...base, rd: {}, save: 'reflexosFalhou', evasion: 1 })).toBe(26);
+    expect(damageTaken({ ...base, rd: {}, save: 'reflexosFalhou', evasion: 2 })).toBe(13);
+    expect(damageTaken({ ...base, rd: { geral: 2, fogo: 5 } })).toBe(19);
+    expect(damageTaken({ ...base, type: 'perdaVida', rd: { geral: 5 } })).toBe(26);
+    expect(damageTaken({ ...base, immune: ['fogo'] })).toBe(0);
+
+    const sheet = support.computeSheet(build({ choices: { estilo: ['escudo'] } }), rules);
+    expect(sheet.damage).toEqual({ resource: 'pv', evasion: 2, rd: { geral: 2, fogo: 5 }, immune: ['frio'], halvers: [{ key: 'resiste', label: 'Resiste (CD 13)', cost: 2 }] });
+    expect(support.computeSheet(build(), rules).damage).toMatchObject({ evasion: 0, rd: {}, immune: [], halvers: [] });
+  });
+
+  it('Golpe Pessoal: vantagem, perda de PV, limite de PV e CD calculada no texto', () => {
+    const base = build({ abilities: [ref('golpe-pessoal-teste')], inventory: inv('lanca-teste') });
+    const none = support.computeSheet(base, rules).strikes![0]!;
+    expect(none.advantage).toBeUndefined();
+    expect(none.effects.find((x) => x.key === 'mira')!.text).toBe('Dois dados; Fortitude CD 13 anula.'); // 10 + 0 + For 3
+    const st = support.computeSheet({ ...base, strikes: { 'golpe-pessoal-teste': { itemId: 'i0', effects: { mira: 1, sangue: 1, ultimo: 1 } } } }, rules).strikes![0]!;
+    expect(st).toMatchObject({ advantage: true, lifeCost: 5, maxLifeFraction: 0.25, cost: 2 });
   });
 
   it('CD dos venenos e CD por escola de magia', () => {
