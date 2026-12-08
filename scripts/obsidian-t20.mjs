@@ -10,7 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename, extname } from 'node:path';
-import { AUMENTO_ATRIBUTO, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA } from './lib/t20-efeitos.mjs';
+import { AUMENTO_ATRIBUTO, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES } from './lib/t20-efeitos.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -1102,6 +1102,25 @@ for (const e of entries) {
   e.mechanics = { ...(e.mechanics ?? {}), modifiers: mods.map((m) => ({ ...m, source: e.title })) };
   efeitosAplicados++;
 }
+// Engenhosidade (inventor): "pode gastar 2 PM para somar a sua Inteligência no teste. Não em testes de ataque."
+{
+  const nonAttack = entries.filter((e) => e.type === 'pericia' && !['luta', 'pontaria'].includes(e.id)).map((e) => e.id);
+  SITUACOES.inventor = {
+    situacoes: ['engenhosidade|Engenhosidade|1|1'],
+    modifiers: nonAttack.map((id) => ({ target: `pericias.${id}`, op: 'add', value: 'atributos.int', condition: 'situacao.engenhosidade > 0' })),
+  };
+}
+let situacoesAplicadas = 0;
+for (const [id, s] of Object.entries(SITUACOES)) {
+  const e = entries.find((x) => x.id === id);
+  if (!e) { report.avisos.push(`situações: ${id} sem assunto`); continue; }
+  e.mechanics = {
+    ...(e.mechanics ?? {}),
+    ...(s.situacoes.length ? { fields: { ...(e.mechanics?.fields ?? {}), situacoes: s.situacoes } } : {}),
+    modifiers: [...(e.mechanics?.modifiers ?? []), ...s.modifiers.map((m) => ({ ...m, source: e.title }))],
+  };
+  situacoesAplicadas++;
+}
 for (const e of entries) {
   const extra = { ...(ESCOLHAS_PODER[e.id] ?? {}), ...(AUMENTO_ATRIBUTO.test(e.id) ? { aumentoAtributo: 1 } : {}) };
   if (Object.keys(extra).length) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ...extra } };
@@ -1143,7 +1162,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.8.0',
+  version: '1.9.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques e custo de magias) e as tabelas do livro.',

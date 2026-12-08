@@ -239,8 +239,33 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
 
   const derived = adapter.derivedKeys.filter((k) => k.key in sheet.derived.values && !['pvMax', 'pmMax', 'meioNivel'].includes(k.key));
 
+  const setSituation = (key: string, label: string, value: number) =>
+    update({ situations: { ...(c.situations ?? {}), [key]: value } }, value ? `${label}: ligada${value > 1 ? ` (${value})` : ''}` : `${label}: desligada`);
+
   return (
     <div className={s.combat}>
+      {(sheet.situations?.length ?? 0) > 0 && (
+        <div className={s.situations} role="group" aria-label="Situações">
+          {sheet.situations!.map((st) => (
+            <span key={st.key} className={cx(s.situation, st.value > 0 && s.situationOn)} title={st.source}>
+              <button type="button" className={s.situationBtn} aria-pressed={st.value > 0} onClick={() => setSituation(st.key, st.label, st.value > 0 ? 0 : 1)}>
+                {st.label}
+              </button>
+              {st.max > 1 && st.value > 0 && (
+                <>
+                  <button type="button" className={s.situationStep} aria-label={`Diminuir ${st.label}`} disabled={st.value <= 1} onClick={() => setSituation(st.key, st.label, st.value - 1)}>
+                    −
+                  </button>
+                  <span aria-label={`Intensidade de ${st.label}`}>{st.value}</span>
+                  <button type="button" className={s.situationStep} aria-label={`Aumentar ${st.label}`} disabled={st.value >= st.max} onClick={() => setSituation(st.key, st.label, st.value + 1)}>
+                    +
+                  </button>
+                </>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
       <div className={s.statRow}>
         {derived.map((k) => {
           const b = sheet.derived.breakdown[k.key];

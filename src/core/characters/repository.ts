@@ -197,6 +197,7 @@ const zCharacter = z
       .max(200)
       .default([]),
     overrides: z.record(z.string(), zNum).default({}),
+    situations: z.record(z.string().max(120), zNum).optional(),
     exceptions: z.array(z.string().max(300)).max(500).default([]),
     appearance: z.string().max(20000).optional(),
     story: z.string().max(200000).default(''),

@@ -166,6 +166,17 @@ export interface ComputedSheet {
   /** Nível indicado pela experiência (quando houver tabela). */
   levelByXp: number | null;
   nextLevelXp: number | null;
+  /** Situações ligáveis na ficha (fúria, postura, alvo desprevenido…) e o valor atual (0 = desligada). */
+  situations?: SheetSituation[];
+}
+
+export interface SheetSituation {
+  key: string;
+  label: string;
+  /** Intensidade máxima (1 = liga/desliga; mais = níveis, ex.: PM extras gastos). */
+  max: number;
+  value: number;
+  source: string;
 }
 
 export interface RaceBonusInfo {

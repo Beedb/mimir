@@ -134,6 +134,8 @@ export interface CharacterRecord extends BaseRecord {
 
   resources: Record<string, { current: number; temp: number }>;
   conditions: CharacterCondition[];
+  /** Situações ligadas na ficha (chave → intensidade; 0 ou ausente = desligada). */
+  situations?: Record<string, number>;
   modifiers: CharacterModifier[];
   /** Sobrescritas manuais de valores derivados. */
   overrides: Record<string, number>;

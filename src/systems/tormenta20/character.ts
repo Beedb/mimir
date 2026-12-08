@@ -20,6 +20,7 @@ import type {
   SheetAttack,
   SheetIssue,
   SheetSkill,
+  SheetSituation,
   SheetSpell,
 } from '../types';
 
@@ -317,9 +318,32 @@ function computeT20Sheet(
     penalidade += Number(f.penalidade) || 0;
   }
 
+  // Situações declaradas pelos assuntos do personagem ("chave|Rótulo|máximo|nível mínimo na classe").
+  const situations: SheetSituation[] = [];
+  const declare = (e: Entry | undefined, source: string, classLevel?: number) => {
+    for (const raw of list(fieldsOf(e).situacoes)) {
+      const [key = '', label = key, maxExpr = '1', minLevel = '0'] = raw.split('|').map((x) => x.trim());
+      if (!key || situations.some((s) => s.key === key)) continue;
+      if (classLevel !== undefined && classLevel < (Number(minLevel) || 0)) continue;
+      situations.push({ key, label, max: Number.NaN, value: 0, source, ...{ maxExpr } } as SheetSituation & { maxExpr: string });
+    }
+  };
+  declare(raceEntry, c.race?.name ?? 'Raça');
+  declare(findContent(rules, c.origin?.uid)?.data, c.origin?.name ?? 'Origem');
+  declare(findContent(rules, c.deity?.uid)?.data, c.deity?.name ?? 'Divindade');
+  for (const cl of c.classes) declare(findContent(rules, cl.uid)?.data, cl.name, cl.levels);
+  for (const a of c.abilities) if (a.uid) declare(findContent(rules, a.uid)?.data, a.name);
+  for (const it of c.inventory) if (it.equipped && it.uid) declare(findContent(rules, it.uid)?.data, it.name);
+  for (const s of situations as (SheetSituation & { maxExpr: string })[]) {
+    s.max = Math.max(1, Math.floor(safeEval(s.maxExpr, { nivel: level, atributos, niveis: Object.fromEntries(c.classes.map((cl) => [cl.uid.slice(cl.uid.indexOf(':') + 1), cl.levels])) }, `máximo de ${s.label}`)) || 1);
+    s.value = Math.max(0, Math.min(s.max, Math.floor(c.situations?.[s.key] ?? 0)));
+    delete (s as Partial<typeof s>).maxExpr;
+  }
+
   const context: EvalContext = {
     nivel: level,
     atributos,
+    situacao: Object.fromEntries(situations.map((s) => [s.key, s.value])),
     classe: { pvIniciais, pvSubsequentes, pmTotal },
     raca: { deslocamento: Number(raceFields.deslocamento) || 0, variante: c.raceVariant ?? 0 },
     equipamento: { armadura, escudo, armaduraPesada, penalidade },
@@ -347,8 +371,13 @@ function computeT20Sheet(
   for (const it of c.inventory) if (it.equipped && it.uid) addEntryMods(findContent(rules, it.uid)?.data, it.name);
   for (const m of c.modifiers) modifiers.push({ target: m.target, op: m.op, value: m.value, condition: m.condition, source: m.source || 'Personalizado' });
 
+  // "pericias.*": vale para todos os testes de perícia.
+  const allSkillIds = rules.contents.filter((x) => x.type === 'pericia').map((x) => x.entryId);
+  for (const m of modifiers.splice(0).flatMap((m) => (m.target === 'pericias.*' ? allSkillIds.map((id) => ({ ...m, target: `pericias.${id}` })) : [m]))) modifiers.push(m);
+
   const globalFormulas = Object.fromEntries(Object.entries(formulas).filter(([k]) => !PER_ITEM.has(k)));
-  const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && m.target !== 'ataque' && m.target !== 'dano');
+  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.');
+  const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && !isAttackTarget(m.target));
   const globalOverrides = Object.fromEntries(Object.entries(c.overrides).filter(([k]) => !k.startsWith('pericias.')));
   const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides });
   for (const e of derived.errors) issues.push({ id: `formula:${e.key}`, state: 'warning', message: `Fórmula "${e.key}": ${e.message}` });
@@ -390,8 +419,19 @@ function computeT20Sheet(
   const fullCtx: EvalContext = { ...ctx, pericias };
 
   // Ataques.
-  const extraAttack = modifiers.filter((m) => m.target === 'ataque' && m.op === 'add').reduce((s, m) => s + safeEval(m.value, fullCtx, 'modificador de ataque'), 0);
-  const extraDamage = modifiers.filter((m) => m.target === 'dano' && m.op === 'add').reduce((s, m) => s + safeEval(m.value, fullCtx, 'modificador de dano'), 0);
+  // Ataque e dano: avaliados por arma (a condição pode usar arma.distancia e situacao.*).
+  const applies = (m: Modifier, ctx2: EvalContext) => !m.condition || Boolean(safeEval(m.condition, ctx2, 'condição de modificador'));
+  const sumFor = (target: string, ctx2: EvalContext) =>
+    modifiers.filter((m) => m.target === target && m.op === 'add' && applies(m, ctx2)).reduce((s, m) => s + safeEval(m.value, ctx2, `modificador de ${target}`), 0);
+  const diceFor = (ctx2: EvalContext) => {
+    const bySides = new Map<string, number>();
+    for (const m of modifiers) {
+      const d = m.target.match(/^dano\.d(\d+)$/);
+      if (!d || m.op !== 'add' || !applies(m, ctx2)) continue;
+      bySides.set(d[1]!, (bySides.get(d[1]!) ?? 0) + safeEval(m.value, ctx2, 'dados extras de dano'));
+    }
+    return [...bySides].filter(([, n]) => n > 0).map(([sides, n]) => `+${n}d${sides}`).join('');
+  };
   const attacks: SheetAttack[] = c.inventory
     .filter((it) => it.kind === 'arma' && it.equipped)
     .map((it) => {
@@ -400,9 +440,9 @@ function computeT20Sheet(
       const alcance = str(f.alcance);
       const distancia = tags.length ? tags.some((t) => t.includes('distancia')) : !!alcance && alcance !== '—';
       const actx = { ...fullCtx, arma: { distancia } };
-      const attack = (formulas.bonusAtaque ? safeEval(formulas.bonusAtaque, actx, `ataque de ${it.name}`) : 0) + extraAttack;
-      const dmgBonus = (formulas.bonusDano ? safeEval(formulas.bonusDano, actx, `dano de ${it.name}`) : 0) + extraDamage;
-      const dice = str(f.dano) || '0';
+      const attack = (formulas.bonusAtaque ? safeEval(formulas.bonusAtaque, actx, `ataque de ${it.name}`) : 0) + sumFor('ataque', actx);
+      const dmgBonus = (formulas.bonusDano ? safeEval(formulas.bonusDano, actx, `dano de ${it.name}`) : 0) + sumFor('dano', actx);
+      const dice = (str(f.dano) || '0') + diceFor(actx);
       return {
         itemId: it.id,
         name: it.name,
@@ -534,6 +574,7 @@ function computeT20Sheet(
     context: fullCtx,
     levelByXp,
     nextLevelXp,
+    situations,
   };
 }
 

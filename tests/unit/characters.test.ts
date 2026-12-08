@@ -264,12 +264,15 @@ describe('efeitos de poderes (dados fictícios)', () => {
 
   it('a tabela de efeitos só usa alvos conhecidos', async () => {
     // @ts-expect-error módulo .mjs de script, sem tipos
-    const { EFEITOS } = await import('../../scripts/lib/t20-efeitos.mjs');
+    const { EFEITOS, SITUACOES } = await import('../../scripts/lib/t20-efeitos.mjs');
     const skills = new Set(['acrobacia', 'adestramento', 'atletismo', 'atuacao', 'cavalgar', 'conhecimento', 'cura', 'diplomacia', 'enganacao', 'fortitude', 'furtividade', 'guerra', 'iniciativa', 'intimidacao', 'intuicao', 'investigacao', 'jogatina', 'ladinagem', 'luta', 'misticismo', 'nobreza', 'oficio', 'percepcao', 'pilotagem', 'pontaria', 'reflexos', 'religiao', 'sobrevivencia', 'vontade']);
     const derived = new Set([...tormenta20.derivedKeys.map((k) => k.key), 'dano', 'ataque']);
-    for (const mods of Object.values(EFEITOS) as { target: string; value: string; condition?: string }[][]) {
+    type M = { target: string; value: string; condition?: string };
+    const all = [...(Object.values(EFEITOS) as M[][]), ...(Object.values(SITUACOES) as { situacoes: string[]; modifiers: M[] }[]).map((s) => s.modifiers)];
+    for (const s of Object.values(SITUACOES) as { situacoes: string[] }[]) for (const d of s.situacoes) expect(d.split('|')[0], d).toMatch(/^[a-zA-Z]+$/);
+    for (const mods of all) {
       for (const m of mods) {
-        const ok = m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target);
+        const ok = m.target === 'pericias.*' || /^dano\.d\d+$/.test(m.target) || (m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target));
         expect(ok, m.target).toBe(true);
         expect(validateExpression(m.value), m.value).toBeNull();
         if (m.condition) expect(validateExpression(m.condition)).toBeNull();
@@ -305,5 +308,21 @@ describe('escolhas de raça e origem (dados fictícios)', () => {
   it('lê os benefícios da origem', () => {
     const o = findContent(rules, 'teste-fichas:andarilho')!;
     expect(support.originInfo(o.data)).toMatchObject({ skills: ['Briga'], powers: ['Base Teste', 'Truque Próprio'], ownPower: 'base-teste' });
+  });
+});
+
+describe('situações ligáveis (dados fictícios)', () => {
+  it('liga a situação, respeita a intensidade e o corpo a corpo', () => {
+    const f = findContent(rules, 'teste-fichas:furor-teste')!;
+    const lanca = findContent(rules, 'teste-fichas:lanca-teste')!;
+    const inventory = [{ id: 'i1', uid: lanca.uid, name: lanca.title, kind: 'arma', qty: 1, slots: 2, equipped: true, fields: { ...lanca.data.mechanics!.fields!, tags: lanca.data.tags! } }];
+    const ab = [{ id: 'f', uid: f.uid, name: f.title }];
+    const off = support.computeSheet(build({ abilities: ab, inventory }), rules);
+    expect(off.situations).toEqual([{ key: 'furor', label: 'Furor', max: 1, value: 0, source: 'Furor Teste' }]);
+    const on = support.computeSheet(build({ abilities: ab, inventory, situations: { furor: 5 } }), rules);
+    expect(on.situations![0]!.value).toBe(1); // limitado ao máximo
+    expect(on.skills.find((s) => s.id === 'briga')!.total).toBe(off.skills.find((s) => s.id === 'briga')!.total + 1);
+    expect(on.attacks[0]!.attack).toBe(off.attacks[0]!.attack + 2); // +1 do Furor e +1 de Briga (pericias.*)
+    expect(on.attacks[0]!.damage).toBe('1d8+1d6+3');
   });
 });

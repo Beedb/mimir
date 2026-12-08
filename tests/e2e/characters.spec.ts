@@ -60,6 +60,15 @@ test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano 
   await expect(page.getByText('Aumento Teste (FOR)').first()).toBeVisible();
   await expect(page.getByTitle('Rolar Força')).toContainText('+4');
 
+  // Situação ligável: poder com bônus situacional vira botão na ficha.
+  await page.getByRole('button', { name: 'Poder do pacote' }).click();
+  await page.getByRole('dialog').getByRole('option', { name: /Furor Teste/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Adicionar' }).click();
+  const furor = page.getByRole('group', { name: 'Situações' }).getByRole('button', { name: 'Furor', exact: true });
+  await expect(furor).toHaveAttribute('aria-pressed', 'false');
+  await furor.click();
+  await expect(furor).toHaveAttribute('aria-pressed', 'true');
+
   // Lista de personagens.
   await page.goto('./#/personagens');
   await expect(page.getByText('Herói de Teste')).toBeVisible();

@@ -40,9 +40,12 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   transcritos em `scripts/lib/t20-efeitos.mjs`; o Golem recebe a penalidade de armadura –2 nas perícias que a
   sofrem; o Suraggel aplica os bônus da variante escolhida; o Lefou escolhe as duas perícias no criador (contam
   como poderes da Tormenta). Poderes de classe com bônus permanentes também estão na tabela; "Aumento
-  de Atributo" e "Etiqueta" pedem a escolha ao subir de nível. Ficam só no texto: bônus situacionais (contra
-  certos alvos, durante fúria/postura/inspiração, até o fim da cena), bônus de uma arma específica
-  (Especialização em Arma, Arqueiro, Esgrimista) e CDs de magias/habilidades, que a ficha não calcula.
+  de Atributo" e "Etiqueta" pedem a escolha ao subir de nível. Bônus situacionais viram botões na ficha
+  (`SITUACOES`, campo `situacoes` "chave|Rótulo|máximo|nível"): Fúria, Inspiração, Marca da Presa, Ataque
+  Furtivo, Golpe Divino, Ataque Especial, Baluarte, Orgulho, Engenhosidade, estilos, manobras, posturas e
+  similares; com máximo > 1 o botão tem intensidade (PM extras). Ficam só no texto: margem de ameaça e
+  multiplicador de crítico, CDs, resistências a efeitos específicos (medo, veneno…), bônus contra um tipo de
+  criatura (ex.: Valentão está como botão), Estilo de Duas Armas/Ambidestria e efeitos que mudam o passo de dano.
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas

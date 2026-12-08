@@ -135,6 +135,21 @@ export function characterTestPackage(): PackageInput {
         sections: [],
         mechanics: { modifiers: [{ target: 'defesa', op: 'add', value: '1 + floor((poderes.tormenta - 1) / 2)' }, { target: 'pericias.briga', op: 'add', value: '2', condition: 'equipamento.armaduraPesada' }] },
       },
+      {
+        id: 'furor-teste',
+        type: 'poder',
+        title: 'Furor Teste',
+        category: 'magia',
+        sections: [],
+        mechanics: {
+          fields: { situacoes: ['furor|Furor|floor(nivel / 2) + 1'] },
+          modifiers: [
+            { target: 'ataque', op: 'add', value: 'situacao.furor', condition: 'situacao.furor > 0 and not(arma.distancia)' },
+            { target: 'dano.d6', op: 'add', value: '1', condition: 'situacao.furor > 0' },
+            { target: 'pericias.*', op: 'add', value: '1', condition: 'situacao.furor > 0' },
+          ],
+        },
+      },
       { id: 'aumento-teste', type: 'poder', title: 'Aumento Teste', category: 'magia', sections: [], mechanics: { fields: { aumentoAtributo: 1 } } },
       { id: 'espinho-teste', type: 'poder', title: 'Espinho Teste', category: 'poderes-tormenta', sections: [] },
       { id: 'olho-teste', type: 'poder', title: 'Olho Teste', category: 'poderes-tormenta', sections: [] },
