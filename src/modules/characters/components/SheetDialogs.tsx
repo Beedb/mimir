@@ -85,10 +85,12 @@ export function AdjustmentsDialog({ open, onClose, c, sheet, adapter, update }: 
     ...(sheet.dcs
       ? [
           { id: 'dano.passo', label: 'Passos de dano (todas as armas)' },
+          { id: 'dano.dados', label: 'Dados de dano a mais (todas as armas)' },
+          { id: 'cdVeneno', label: 'CD dos venenos' },
           { id: 'critico.margem', label: 'Margem de ameaça (todas as armas)' },
           { id: 'critico.multiplicador', label: 'Multiplicador de crítico (todas as armas)' },
           { id: 'cdMagia', label: 'CD das magias' },
-          ...[...new Map([...(sheet.resistances ?? []).map((r) => [r.key, r.label] as const), ['medo', 'Medo'], ['mental', 'Efeitos mentais'], ['veneno', 'Veneno'], ['magia', 'Magia']]).entries()].map(([k, l]) => ({
+          ...[...new Map([...(sheet.resistances ?? []).map((r) => [r.key, r.label] as const), ['medo', 'Medo'], ['mental', 'Efeitos mentais'], ['veneno', 'Veneno'], ['magia', 'Magia'], ['rd', 'Redução de dano']]).entries()].map(([k, l]) => ({
             id: `resistencias.${k}`,
             label: `Resistência: ${l}`,
           })),
@@ -258,6 +260,12 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
           attributeBonuses[x] = (attributeBonuses[x] ?? 0) + Number(f.aumentoAtributo);
           name = `${name} (${adapter.attributes.find((a) => a.id === x)?.abbr ?? x})`;
         }
+        // Escolha genérica gravada como modificador (ex.: escola de Especialista em Escola → cdMagia.<escola>).
+        if (x && Array.isArray(f.escolhaOpcoes) && typeof f.escolhaAlvo === 'string') {
+          modifiers.push({ id: createId(), target: f.escolhaAlvo.replace('{}', x), op: 'add', value: String(f.escolhaValor ?? '0'), source: rc!.title });
+          const opt = (f.escolhaOpcoes as string[]).find((o) => o.split('|')[0] === x);
+          name = `${name} (${opt?.split('|')[1] ?? x})`;
+        }
         if (x && Array.isArray(f.escolhaPericias)) {
           modifiers.push({ id: createId(), target: `pericias.${x}`, op: 'add', value: String(Number(f.bonusEscolhaPericia) || 0), source: rc!.title });
           name = `${name} (${rules.contents.find((s2) => s2.type === 'pericia' && s2.entryId === x)?.title ?? x})`;
@@ -354,6 +362,16 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
                   {adapter.attributes.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {isUid && Array.isArray(pickedFields(key).escolhaOpcoes) && (
+                <Select aria-label={String(pickedFields(key).escolhaRotulo ?? 'Escolha')} value={extra[key] ?? ''} onChange={(e) => setExtra({ ...extra, [key]: e.target.value })}>
+                  <option value="">— {String(pickedFields(key).escolhaRotulo ?? 'escolha').toLowerCase()} —</option>
+                  {(pickedFields(key).escolhaOpcoes as string[]).map((o) => (
+                    <option key={o} value={o.split('|')[0]}>
+                      {o.split('|')[1] ?? o}
                     </option>
                   ))}
                 </Select>

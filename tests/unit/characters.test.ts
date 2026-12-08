@@ -21,7 +21,7 @@ import { layoutFor, normalizeLayout } from '@/core/characters/layout';
 import { listHistory, undo } from '@/core/history/history';
 import { fixedRoller, rollFormula, validateExpression } from '@/core/rules-engine';
 import { tormenta20 } from '@/systems/tormenta20/adapter';
-import { formatCritical, parseCritical, parseEnhancements, parseRaceBonuses, stepDamage, unmetPrerequisites } from '@/systems/tormenta20/character';
+import { addDice, averageDice, formatCritical, parseCritical, parseEnhancements, parseRaceBonuses, stepDamage, unmetPrerequisites } from '@/systems/tormenta20/character';
 import type { CharacterRecord } from '@/core/characters/types';
 
 const support = tormenta20.character!;
@@ -120,7 +120,10 @@ describe('cálculo da ficha', () => {
     const sheet = support.computeSheet(c, rules);
     expect(sheet.derived.values.defesa).toBe(15); // 10 + 0 (pesada ignora Des) + 5
     expect(sheet.skills.find((x) => x.id === 'furtividade')!.total).toBe(-1);
-    expect(sheet.attacks).toEqual([expect.objectContaining({ name: 'Lança Teste', attack: 5, damage: '1d8+3', critical: 'x3' })]);
+    expect(sheet.attacks).toEqual([
+      expect.objectContaining({ name: 'Lança Teste', attack: 5, damage: '1d8+3', critical: 'x3' }),
+      expect.objectContaining({ name: 'Soco Teste', attack: 5, damage: '1d3+3', critical: 'x2' }),
+    ]);
     expect(sheet.load).toEqual({ used: 6, max: 16 });
     // Sem proficiência em armaduras pesadas: aviso, liberável como exceção.
     const issue = sheet.issues.find((i) => i.id === 'proficiencia:i2');
@@ -275,7 +278,9 @@ describe('efeitos de poderes (dados fictícios)', () => {
         const ok =
           m.target === 'pericias.*' ||
           /^dano\.d\d+$/.test(m.target) ||
-          ['dano.passo', 'critico.margem', 'critico.multiplicador', 'cdMagia'].includes(m.target) ||
+          ['dano.passo', 'dano.dados', 'critico.margem', 'critico.multiplicador', 'cdMagia', 'cdVeneno'].includes(m.target) ||
+          /^cdMagia\.[a-z]+$/.test(m.target) ||
+          /^atributos\.(for|des|con|int|sab|car)$/.test(m.target) ||
           /^resistencias\.[a-zA-Z]+$/.test(m.target) || (m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target));
         expect(ok, m.target).toBe(true);
         expect(validateExpression(m.value), m.value).toBeNull();
@@ -381,5 +386,79 @@ describe('crítico, passos de dano, CD, resistências e duas armas (dados fictí
     const both = support.computeSheet(build({ abilities: [ref('par-teste'), ref('ambi-teste')], inventory: lancaInv(), situations: { duas: 1 } }), rules);
     expect(both.situations!.filter((x) => x.key === 'duas')).toHaveLength(1);
     expect(both.attacks[0]!.attack).toBe(base);
+  });
+});
+
+describe('desarmado, armas naturais, formas, Golpe Pessoal e CDs (dados fictícios)', () => {
+  const inv = (...ids: string[]) =>
+    ids.map((id, i) => {
+      const x = findContent(rules, `teste-fichas:${id}`)!;
+      return { id: `i${i}`, uid: x.uid, name: x.title, kind: 'arma', qty: 1, slots: 1, equipped: true, fields: { ...x.data.mechanics!.fields!, tags: x.data.tags! } };
+    });
+  const ref = (id: string) => {
+    const x = findContent(rules, `teste-fichas:${id}`)!;
+    return { id, uid: x.uid, name: x.title };
+  };
+  const row = (sheet: ReturnType<typeof support.computeSheet>, name: string) => sheet.attacks.find((a) => a.name === name);
+
+  it('soma e conta dados', () => {
+    expect(averageDice('2d6+1')).toBe(8);
+    expect(averageDice('1d8/1d10')).toBe(10);
+    expect(addDice('2d6', 1)).toBe('3d6');
+    expect(addDice('1d8/1d10', 1)).toBe('2d8/2d10');
+  });
+
+  it('armas naturais escolhem a melhor de mesmo nome e recebem efeitos de arma natural', () => {
+    const one = support.computeSheet(build({ abilities: [ref('garra-teste')] }), rules);
+    expect(row(one, 'Garra')).toMatchObject({ damage: '1d6+3', critical: '18' });
+    expect(row(one, 'Soco Teste')).toMatchObject({ critical: 'x2' });
+    const cls = findContent(rules, 'teste-fichas:guardiao')!;
+    const three = support.computeSheet(build({ abilities: [ref('garra-teste')], classes: [{ uid: cls.uid, name: cls.title, levels: 3 }] }), rules);
+    expect(row(three, 'Garra')!.damage).toBe('1d8+3');
+  });
+
+  it('forma: muda atributo, esconde armas e libera o ataque natural', () => {
+    const off = support.computeSheet(build({ abilities: [ref('forma-teste')], inventory: inv('lanca-teste') }), rules);
+    expect(off.attacks.map((a) => a.name)).toEqual(['Lança Teste', 'Soco Teste']);
+    const on = support.computeSheet(build({ abilities: [ref('forma-teste')], inventory: inv('lanca-teste'), situations: { forma: 2 } }), rules);
+    expect(on.attributes.find((a) => a.id === 'for')!.total).toBe(7);
+    expect(on.attacks.map((a) => a.name)).toEqual(['Soco Teste', 'Presa']);
+    expect(row(on, 'Presa')!.damage).toBe('1d10+7');
+  });
+
+  it('adaptável, arremesso e modificador que vale só para a própria arma', () => {
+    const sheet = support.computeSheet(build({ inventory: inv('katana-teste', 'adaga-teste', 'clava-teste') }), rules);
+    expect(row(sheet, 'Katana Teste (uma mão)')!.damage).toBe('1d6+3');
+    expect(row(sheet, 'Katana Teste (duas mãos)')!.damage).toBe('1d8+3');
+    expect(row(sheet, 'Adaga Teste')).toMatchObject({ attack: 5, damage: '1d4+3' });
+    expect(row(sheet, 'Adaga Teste (arremesso)')).toMatchObject({ attack: 1, damage: '1d4+3', range: 'Curto' });
+    expect(row(sheet, 'Clava Teste')!.attack).toBe(3);
+    expect(row(sheet, 'Katana Teste (uma mão)')!.attack).toBe(5);
+  });
+
+  it('Golpe Pessoal: custo mínimo, efeitos só no golpe', () => {
+    const base = build({ abilities: [ref('golpe-pessoal-teste')], inventory: inv('lanca-teste') });
+    const empty = support.computeSheet(base, rules);
+    expect(empty.strikes![0]).toMatchObject({ cost: 1, itemId: 'i0' });
+    const sheet = support.computeSheet({ ...base, strikes: { 'golpe-pessoal-teste': { itemId: 'i0', effects: { bruto: 1, certeiro: 2, lento: 1 } } } }, rules);
+    const st = sheet.strikes![0]!;
+    expect(st.cost).toBe(3);
+    expect(st.attack).toMatchObject({ name: 'Golpe Pessoal Teste (Lança Teste)', damage: '2d8+3', critical: '16/x3' });
+    expect(row(sheet, 'Lança Teste')).toMatchObject({ damage: '1d8+3', critical: 'x3' });
+  });
+
+  it('CD dos venenos e CD por escola de magia', () => {
+    const faisca = findContent(rules, 'teste-fichas:faisca-teste')!;
+    const sheet = support.computeSheet(
+      build({
+        abilities: [ref('veneno-teste')],
+        spells: [{ id: 's', uid: faisca.uid, name: faisca.title }],
+        modifiers: [{ id: 'm', target: 'cdMagia.evocacao', op: 'add', value: '2', source: 'Teste' }],
+      }),
+      rules,
+    );
+    expect(sheet.dcs!.poison).toBe(13);
+    expect(sheet.spells[0]!.dc).toBe(12);
+    expect(support.computeSheet(build(), rules).dcs!.poison).toBeUndefined();
   });
 });

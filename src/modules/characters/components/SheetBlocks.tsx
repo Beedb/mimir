@@ -289,6 +289,14 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
               </span>
             ))}
           </dd>
+          {sheet.dcs.poison !== undefined && (
+            <div className={s.dcRow}>
+              <dt>CD dos venenos (Int)</dt>
+              <dd>
+                <strong>{sheet.dcs.poison}</strong>
+              </dd>
+            </div>
+          )}
           {sheet.dcs.spells.map((d) => (
             <div key={d.classUid} className={s.dcRow}>
               <dt>CD das magias ({d.className})</dt>
@@ -403,6 +411,10 @@ export function CombatBlock({ c, sheet, adapter, update, roll }: BlockProps) {
         </table>
       )}
       {sheet.attacks.length === 0 && <p className={uiStyles.muted}>Equipe uma arma no inventário para ver os ataques.</p>}
+
+      {sheet.strikes?.map((st) => (
+        <StrikeEditor key={st.abilityId} st={st} c={c} sheet={sheet} adapter={adapter} update={update} roll={roll} />
+      ))}
 
       <div>
         <strong>Condições</strong>
@@ -669,6 +681,72 @@ export function AbilitiesBlock({ c, sheet, rules, update }: BlockProps) {
 
 // ---------- Magias ----------
 
+/** Golpe montado (Golpe Pessoal): arma base, efeitos com custo e o ataque resultante. */
+function StrikeEditor({ st, c, sheet, adapter, update, roll }: Pick<BlockProps, 'c' | 'sheet' | 'adapter' | 'update' | 'roll'> & { st: NonNullable<ComputedSheet['strikes']>[number] }) {
+  const confirm = useConfirm();
+  const conf = c.strikes?.[st.abilityId] ?? { effects: {} };
+  const save = (patch: Partial<typeof conf>, summary: string) => update({ strikes: { ...(c.strikes ?? {}), [st.abilityId]: { ...conf, ...patch } } }, summary);
+  const setEffect = (key: string, label: string, value: number) => save({ effects: { ...conf.effects, [key]: value } }, `${st.name}: ${label} ${value ? `(${value})` : 'removido'}`);
+  const pm = sheet.resources.find((r) => r.id === adapter.character?.spellResource);
+  const use = async () => {
+    if (!pm) return;
+    const after = pm.current - st.cost;
+    const ok = await confirm({ title: `Usar ${st.name}`, message: <p>Gastar <strong>{st.cost}</strong> {pm.label} ({pm.current} → {after}).</p>, confirmLabel: 'Usar', danger: after < 0 });
+    if (ok) await update({ resources: { ...c.resources, [pm.id]: { current: after, temp: pm.temp } } }, `${st.name}: −${st.cost} ${pm.label}`);
+  };
+  return (
+    <section className={s.strike} aria-label={st.name}>
+      <div className={uiStyles.row}>
+        <strong>{st.name}</strong>
+        <Select aria-label={`Ataque base de ${st.name}`} value={st.itemId ?? ''} onChange={(e) => save({ itemId: e.target.value }, `${st.name}: ataque base alterado`)}>
+          {sheet.attacks.map((a) => (
+            <option key={a.itemId} value={a.itemId}>
+              {a.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className={s.situations} role="group" aria-label={`Efeitos de ${st.name}`}>
+        {st.effects.map((ef) => (
+          <span key={ef.key} className={cx(s.situation, ef.value > 0 && s.situationOn)} title={ef.text}>
+            <button type="button" className={s.situationBtn} aria-pressed={ef.value > 0} onClick={() => setEffect(ef.key, ef.label, ef.value > 0 ? 0 : 1)}>
+              {ef.label} ({ef.cost >= 0 ? '+' : ''}
+              {ef.cost} PM)
+            </button>
+            {ef.max > 1 && ef.value > 0 && (
+              <>
+                <button type="button" className={s.situationStep} aria-label={`Diminuir ${ef.label}`} disabled={ef.value <= 1} onClick={() => setEffect(ef.key, ef.label, ef.value - 1)}>
+                  −
+                </button>
+                <span aria-label={`Vezes de ${ef.label}`}>{ef.value}</span>
+                <button type="button" className={s.situationStep} aria-label={`Aumentar ${ef.label}`} disabled={ef.value >= ef.max} onClick={() => setEffect(ef.key, ef.label, ef.value + 1)}>
+                  +
+                </button>
+              </>
+            )}
+          </span>
+        ))}
+      </div>
+      {st.attack && (
+        <div className={uiStyles.row}>
+          <Button size="sm" icon="dice" onClick={() => roll(`${adapter.character?.testDice ?? '1d20'} + ${st.attack!.attack}`, `Ataque: ${st.attack!.name}`)}>
+            Ataque {signed(st.attack.attack)}
+          </Button>
+          <Button size="sm" icon="dice" onClick={() => roll(st.attack!.damage, `Dano: ${st.attack!.name}`)}>
+            Dano {st.attack.damage}
+          </Button>
+          {st.attack.critical && <span className={uiStyles.muted}>Crítico {st.attack.critical}</span>}
+          {pm && (
+            <Button size="sm" variant="primary" icon="spark" onClick={use}>
+              Usar ({st.cost} {pm.id.toUpperCase()})
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
   const confirm = useConfirm();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -703,6 +781,7 @@ export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
                 {sp.name}
               </NameLink>
               {sp.circle !== undefined && <span className={uiStyles.muted}> — {sp.circle}º círculo</span>}
+              {sp.dc !== undefined && <span className={uiStyles.muted}> · CD {sp.dc}</span>}
             </span>
             {sp.cost !== null && res && (
               <Button size="sm" icon="spark" onClick={() => (sp.enhancements?.length ? setCasting({ sp, chosen: [] }) : cast(sp.name, sp.cost))}>

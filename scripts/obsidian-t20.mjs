@@ -10,7 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename, extname } from 'node:path';
-import { AUMENTO_ATRIBUTO, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES } from './lib/t20-efeitos.mjs';
+import { ARMAS, ATAQUES, AUMENTO_ATRIBUTO, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES } from './lib/t20-efeitos.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -551,6 +551,10 @@ const num = (s) => {
     const fields = { proficiencia: titleCase(prof), empunhadura: emp, preco, dano, critico, alcance, tipoDano: tipo, espacos: num(espacos) };
     const d = desc.get(norm(nome));
     if (!d) report.avisos.push(`Arma sem descrição: ${nome}`);
+    // Habilidades de armas no texto: "A katana é uma arma adaptável e ágil."
+    const hab = norm([...(d ?? '').matchAll(/é uma arma ([^.]+)\./g)].map((m) => m[1]).join(' '));
+    for (const w of ['agil', 'adaptavel', 'dupla', 'versatil', 'alongada', 'desbalanceada']) if (hab.split(" ").includes(w)) fields[w] = true;
+    Object.assign(fields, ARMAS[`arma-${slug(nome)}`] ?? {});
     addEntry({
       type: 'arma',
       title: nome.charAt(0).toUpperCase() + nome.slice(1),
@@ -559,7 +563,8 @@ const num = (s) => {
       tags: [titleCase(prof), proposito, emp],
       summary: d ? summaryOf(d) : undefined,
       sections: [{ id: 'descricao', title: 'Descrição', content: d ?? `${proposito}, ${emp.toLowerCase()}.` }],
-      mechanics: { fields },
+      // Desbalanceada: "impõe uma penalidade de –2 em testes de ataque" (vale só para esta arma).
+      mechanics: { fields, ...(fields.desbalanceada ? { modifiers: [{ target: 'ataque', op: 'add', value: '-2', source: 'Desbalanceada' }] } : {}) },
       id: `arma-${slug(nome)}`,
     });
   }
@@ -1105,6 +1110,34 @@ for (const e of entries) {
   e.mechanics = { ...(e.mechanics ?? {}), modifiers: mods.map((m) => ({ ...m, source: e.title })) };
   efeitosAplicados++;
 }
+// Ataques sem arma do inventário (desarmado, armas naturais).
+for (const [id, ataques] of Object.entries(ATAQUES)) {
+  const e = entries.find((x) => x.id === id);
+  if (!e) { report.avisos.push(`ataques: ${id} sem assunto`); continue; }
+  e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ataques } };
+}
+// Golpe Pessoal: efeitos do quadro "Efeitos do Golpe Pessoal" ("> **Brutal (+1 PM).** texto").
+{
+  const md = read(`${D1}/Classes/Guerreiro.md`);
+  const box = md.slice(md.indexOf('Efeitos do Golpe Pessoal'));
+  const efeitos = [];
+  for (const m of box.matchAll(/^>\s*\*\*([^(*]+?)\s*\(([^)]*)\)\.\*\*\s*(.+)$/gm)) {
+    const nome = m[1].trim();
+    const custo = m[2].replace(/[–−]/g, '-');
+    const n = Number((/(-?\d+)\s*PM/.exec(custo) ?? [])[1] ?? 0);
+    const max = /duas vezes/.test(m[3]) ? 2 : /mais vezes/.test(m[3]) ? 5 : 1;
+    const rot = /custo da magia/i.test(custo) ? `${nome} (+ custo da magia)` : nome;
+    efeitos.push(`${slug(nome).replace(/-(.)/g, (_, c) => c.toUpperCase())}|${rot}|${n}|${max}|${m[3].trim().slice(0, 300)}`);
+  }
+  const e = entries.find((x) => x.id === 'poder-guerreiro-golpe-pessoal');
+  if (e && efeitos.length) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), efeitosGolpe: efeitos } };
+  else report.avisos.push('Golpe Pessoal: efeitos não encontrados');
+}
+// Escolas da escolha de Especialista em Escola: confere com as escolas das magias.
+{
+  const escolas = new Set(entries.filter((x) => x.type === 'magia').map((x) => slug(String(x.mechanics?.fields?.escola ?? '')).replace(/-/g, '')));
+  for (const o of ESCOLHAS_PODER['poder-arcanista-especialista-em-escola'].escolhaOpcoes) if (!escolas.has(o.split('|')[0])) report.avisos.push(`escola sem magias: ${o}`);
+}
 // Engenhosidade (inventor): "pode gastar 2 PM para somar a sua Inteligência no teste. Não em testes de ataque."
 {
   const nonAttack = entries.filter((e) => e.type === 'pericia' && !['luta', 'pontaria'].includes(e.id)).map((e) => e.id);
@@ -1147,7 +1180,8 @@ const rules = {
     carga: 'if(atributos.for >= 0, 10 + 2 * atributos.for, 10 + atributos.for)',
     valorPericia: 'meioNivel + pericia.atributo + if(pericia.treinada, bonusTreino, 0) + if(pericia.armadura, equipamento.penalidade, 0) + pericia.outros',
     bonusAtaque: 'if(arma.distancia, pericias.pontaria, pericias.luta)',
-    bonusDano: 'if(arma.distancia, 0, atributos.for)',
+    // Arremesso soma Força; disparo não soma atributo (exceto a funda: "você aplica sua Força").
+    bonusDano: 'if(arma.disparo and not(arma.forcaNoDano), 0, atributos.for)',
     // Origens: "Você escolhe dois benefícios da lista".
     beneficiosOrigem: '2',
     // "A CD ... é 10 + metade do nível do personagem + seu valor num atributo" (Regras do Jogo).
@@ -1167,7 +1201,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.10.0',
+  version: '1.11.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques, CD e custo de magias) e as tabelas do livro.',

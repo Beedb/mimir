@@ -115,6 +115,8 @@ export interface CharacterRecord extends BaseRecord {
   deity?: ContentRef;
   /** Atributo-chave escolhido por classe (uid da classe → id do atributo), quando a classe oferece opções. */
   keyAttributes?: Record<string, string>;
+  /** Golpes montados (ex.: Golpe Pessoal), por id da habilidade: ataque base e efeitos escolhidos. */
+  strikes?: Record<string, { itemId?: string; effects: Record<string, number> }>;
   /** Subclasse (sistemas que a usam, como Daggerheart). */
   subclass?: ContentRef;
   classes: ClassLevel[];

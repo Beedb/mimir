@@ -144,3 +144,4 @@
 .dcList dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .dcRow { display: grid; gap: 2px; }
 .dcItem { font-size: var(--text-sm); }
+.strike { display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); }

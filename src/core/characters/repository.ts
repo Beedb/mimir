@@ -164,6 +164,7 @@ const zCharacter = z
     deity: zRef.optional(),
     subclass: zRef.optional(),
     keyAttributes: z.record(z.string(), z.string().max(20)).optional(),
+    strikes: z.record(z.string().max(100), z.object({ itemId: z.string().max(200).optional(), effects: z.record(z.string().max(60), zNum) })).optional(),
     experiences: z.array(z.object({ id: z.string(), name: z.string().max(300), value: zNum })).max(100).optional(),
     classes: z.array(zRef.extend({ levels: z.number().int().min(1).max(100) })).max(20).default([]),
     baseAttributes: z.record(z.string(), zNum).default({}),

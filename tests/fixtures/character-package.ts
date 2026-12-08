@@ -5,13 +5,23 @@
 import type { PackageInput } from '@/core/packages/schema';
 
 export function characterTestPackage(): PackageInput {
-  const skill = (id: string, title: string, atributo: string, armadura = false) => ({
+  const skill = (id: string, title: string, atributo: string, armadura = false, ataques?: string[]) => ({
     id,
     type: 'pericia',
     title,
     category: 'pericias',
     sections: [],
-    mechanics: { fields: { atributo, somenteTreinada: false, penalidadeArmadura: armadura } },
+    mechanics: { fields: { atributo, somenteTreinada: false, penalidadeArmadura: armadura, ...(ataques ? { ataques } : {}) } },
+  });
+  const arma = (id: string, title: string, fields: Record<string, string | number | boolean>, extra: object = {}) => ({
+    id,
+    type: 'arma',
+    title,
+    category: 'equipamento',
+    tags: ['Marcial', 'Corpo a corpo'],
+    sections: [],
+    ...extra,
+    mechanics: { fields: { proficiencia: 'Marcial', critico: 'x2', alcance: '—', espacos: 1, ...fields }, ...((extra as { mechanics?: object }).mechanics ?? {}) },
   });
   return {
     format: 'mimir.package',
@@ -96,7 +106,7 @@ export function characterTestPackage(): PackageInput {
         sections: [],
         mechanics: { fields: { itens: ['Mochila velha'], beneficios: ['Alerta (perícia)'], beneficiosPericias: ['Briga'], beneficiosPoderes: ['Base Teste', 'Truque Próprio'], poderOrigem: 'base-teste' } },
       },
-      skill('briga', 'Briga', 'Força'),
+      skill('briga', 'Briga', 'Força', false, ['Soco Teste|1d3|x2|Impacto|desarmado|']),
       skill('mira', 'Mira', 'Destreza'),
       skill('resistencia', 'Resistência', 'Constituição'),
       skill('alerta', 'Alerta', 'Sabedoria'),
@@ -110,6 +120,9 @@ export function characterTestPackage(): PackageInput {
         sections: [],
         mechanics: { fields: { proficiencia: 'Marcial', dano: '1d8', critico: 'x3', alcance: '—', espacos: 2 } },
       },
+      arma('katana-teste', 'Katana Teste', { dano: '1d6/1d8', adaptavel: true }),
+      arma('adaga-teste', 'Adaga Teste', { dano: '1d4', alcance: 'Curto', empunhadura: 'Leve' }),
+      arma('clava-teste', 'Clava Teste', { dano: '1d6' }, { mechanics: { modifiers: [{ target: 'ataque', op: 'add', value: '-2', source: 'Torta' }] } }),
       {
         id: 'couraca-teste',
         type: 'armadura',
@@ -124,7 +137,7 @@ export function characterTestPackage(): PackageInput {
         title: 'Faísca Teste',
         category: 'magia',
         sections: [],
-        mechanics: { fields: { circulo: '2º', aprimoramentos: '- **+1 PM:** aumenta o alcance de teste.\n- **+3 PM:** muda o alvo de teste.' } },
+        mechanics: { fields: { circulo: '2º', escola: 'Evocação', resistencia: 'Reflexos reduz à metade', aprimoramentos: '- **+1 PM:** aumenta o alcance de teste.\n- **+3 PM:** muda o alvo de teste.' } },
       },
       { id: 'golpe-teste', type: 'poder', title: 'Golpe Teste', category: 'magia', sections: [], mechanics: { fields: { preRequisitos: 'For 4, Base Teste' } } },
       { id: 'base-teste', type: 'poder', title: 'Base Teste', category: 'magia', sections: [] },
@@ -191,6 +204,43 @@ export function characterTestPackage(): PackageInput {
         sections: [],
         mechanics: { fields: { situacoes: ['duas|Duas armas'] }, modifiers: [{ target: 'ataque', op: 'add', value: '-2', condition: 'situacao.duas > 0 and possui.par_teste == 0' }] },
       },
+      {
+        id: 'garra-teste',
+        type: 'poder',
+        title: 'Garra Teste',
+        category: 'magia',
+        sections: [],
+        mechanics: {
+          fields: { ataques: ['Garra|1d6|x2|Corte|natural|', 'Garra|1d8|x2|Corte|natural|nivel >= 3'] },
+          modifiers: [{ target: 'critico.margem', op: 'add', value: '2', condition: 'arma.natural' }],
+        },
+      },
+      {
+        id: 'forma-teste',
+        type: 'poder',
+        title: 'Forma Teste',
+        category: 'magia',
+        sections: [],
+        mechanics: {
+          fields: { situacoes: ['forma|Forma|2|0|semArmas'], ataques: ['Presa|1d10|x2|—|natural|situacao.forma > 0'] },
+          modifiers: [{ target: 'atributos.for', op: 'add', value: 'if(situacao.forma >= 2, 4, 2)', condition: 'situacao.forma > 0' }],
+        },
+      },
+      {
+        id: 'golpe-pessoal-teste',
+        type: 'poder',
+        title: 'Golpe Pessoal Teste',
+        category: 'magia',
+        sections: [],
+        mechanics: {
+          fields: { efeitosGolpe: ['bruto|Bruto|1|1|Um dado a mais.', 'certeiro|Certeiro|2|2|Margem +2 por vez.', 'lento|Lento|-2|1|Ação completa.'] },
+          modifiers: [
+            { target: 'dano.dados', op: 'add', value: 'golpe.bruto', condition: 'golpe.bruto > 0' },
+            { target: 'critico.margem', op: 'add', value: '2 * golpe.certeiro', condition: 'golpe.certeiro > 0' },
+          ],
+        },
+      },
+      { id: 'veneno-teste', type: 'poder', title: 'Veneno Teste', category: 'magia', sections: [], mechanics: { modifiers: [{ target: 'cdVeneno', op: 'add', value: '3' }] } },
       { id: 'espinho-teste', type: 'poder', title: 'Espinho Teste', category: 'poderes-tormenta', sections: [] },
       { id: 'olho-teste', type: 'poder', title: 'Olho Teste', category: 'poderes-tormenta', sections: [] },
     ],
@@ -206,7 +256,7 @@ export function characterTestPackage(): PackageInput {
         carga: '10 + 2 * atributos.for',
         valorPericia: 'meioNivel + pericia.atributo + if(pericia.treinada, bonusTreino, 0) + if(pericia.armadura, equipamento.penalidade, 0) + pericia.outros',
         bonusAtaque: 'if(arma.distancia, pericias.mira, pericias.briga)',
-        bonusDano: 'if(arma.distancia, 0, atributos.for)',
+        bonusDano: 'if(arma.disparo and not(arma.forcaNoDano), 0, atributos.for)',
         custoMagia: 'magia.circulo * 2',
         cdEfeito: '10 + floor(nivel / 2) + efeito.atributo',
       },

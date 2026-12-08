@@ -24,6 +24,7 @@ import type {
   SheetSkill,
   SheetSituation,
   SheetSpell,
+  SheetStrike,
 } from '../types';
 
 /** Fórmulas avaliadas por item (perícia, arma, magia) — fora do cálculo global. */
@@ -40,6 +41,7 @@ const RESIST_LABELS: Record<string, string> = {
   armadilhas: 'Armadilhas',
   danoPsiquico: 'Dano psíquico',
   doenca: 'Doenças',
+  rd: 'Redução de dano',
 };
 
 const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
@@ -282,39 +284,14 @@ function computeT20Sheet(
     }
   };
 
-  // Classes: PV/PM por nível e características da progressão.
-  const baseCtx: EvalContext = { nivel: level, atributos };
-  let pvIniciais = 0;
-  let pvSubsequentes = 0;
-  let pmTotal = 0;
-  let first = true;
-  const classFeatures: ClassFeature[] = [];
-  const proficiencies: string[] = [];
-  const classSkillSet = new Set<string>();
-  const classEntries: Entry[] = [];
-  for (const cl of c.classes) {
-    const entry = findContent(rules, cl.uid)?.data;
-    if (!entry) {
-      issues.push({ id: `classe-ausente:${cl.uid}`, state: 'warning', message: `A classe "${cl.name}" não está em nenhum pacote ativo.` });
-      continue;
-    }
-    classEntries.push(entry);
-    const f = fieldsOf(entry);
-    for (let i = 0; i < cl.levels; i++) {
-      if (first) {
-        pvIniciais = safeEval(f.pvIniciais, baseCtx, `PV iniciais de ${cl.name}`);
-        first = false;
-      } else pvSubsequentes += Math.max(1, safeEval(f.pvPorNivel, baseCtx, `PV por nível de ${cl.name}`));
-      pmTotal += safeEval(f.pmPorNivel, baseCtx, `PM por nível de ${cl.name}`);
-    }
-    for (const step of entry.mechanics?.progression ?? []) {
-      if (step.level <= cl.levels && step.note) classFeatures.push({ className: cl.name, level: step.level, text: step.note });
-    }
-    proficiencies.push(...list(f.proficiencias));
-    const info = parseClassSkills(entry, rules);
-    for (const id of [...info.fixed, ...info.alternatives.flat(), ...info.options]) classSkillSet.add(id);
-  }
-
+  // Níveis por classe (id da classe no pacote) e poderes possuídos (id com "_" no lugar de "-").
+  const niveis = Object.fromEntries(c.classes.map((cl) => [cl.uid.slice(cl.uid.indexOf(':') + 1), cl.levels]));
+  const possui = c.abilities.reduce<Record<string, number>>((acc, a) => {
+    const id = a.uid ? findContent(rules, a.uid)?.entryId : undefined;
+    if (id) acc[id.replace(/-/g, '_')] = (acc[id.replace(/-/g, '_')] ?? 0) + 1;
+    return acc;
+  }, {});
+  const classEntries: Entry[] = c.classes.map((cl) => findContent(rules, cl.uid)?.data).filter((e): e is Entry => !!e);
   // Equipamento vestido.
   let armadura = 0;
   let escudo = 0;
@@ -335,12 +312,15 @@ function computeT20Sheet(
 
   // Situações declaradas pelos assuntos do personagem ("chave|Rótulo|máximo|nível mínimo na classe").
   const situations: SheetSituation[] = [];
+  // Situações em que o equipamento desaparece (formas de animal): os ataques com armas somem.
+  const unarmedSituations = new Set<string>();
   const declare = (e: Entry | undefined, source: string, classLevel?: number) => {
     for (const raw of list(fieldsOf(e).situacoes)) {
-      const [key = '', label = key, maxExpr = '1', minLevel = '0'] = raw.split('|').map((x) => x.trim());
+      const [key = '', label = key, maxExpr = '1', minLevel = '0', flags = ''] = raw.split('|').map((x) => x.trim());
       if (!key || situations.some((s) => s.key === key)) continue;
       if (classLevel !== undefined && classLevel < (Number(minLevel) || 0)) continue;
       situations.push({ key, label, max: Number.NaN, value: 0, source, ...{ maxExpr } } as SheetSituation & { maxExpr: string });
+      if (flags.split(',').includes('semArmas')) unarmedSituations.add(key);
     }
   };
   declare(raceEntry, c.race?.name ?? 'Raça');
@@ -350,9 +330,78 @@ function computeT20Sheet(
   for (const a of c.abilities) if (a.uid) declare(findContent(rules, a.uid)?.data, a.name);
   for (const it of c.inventory) if (it.equipped && it.uid) declare(findContent(rules, it.uid)?.data, it.name);
   for (const s of situations as (SheetSituation & { maxExpr: string })[]) {
-    s.max = Math.max(1, Math.floor(safeEval(s.maxExpr, { nivel: level, atributos, niveis: Object.fromEntries(c.classes.map((cl) => [cl.uid.slice(cl.uid.indexOf(':') + 1), cl.levels])) }, `máximo de ${s.label}`)) || 1);
+    s.max = Math.max(1, Math.floor(safeEval(s.maxExpr, { nivel: level, atributos, niveis, possui }, `máximo de ${s.label}`)) || 1);
     s.value = Math.max(0, Math.min(s.max, Math.floor(c.situations?.[s.key] ?? 0)));
     delete (s as Partial<typeof s>).maxExpr;
+  }
+
+  // Modificadores: assuntos do personagem + personalizados.
+  const modifiers: Modifier[] = [];
+  // Modificadores de uma arma equipada (ataque, dano, crítico) valem só para os ataques com ela.
+  const scopeOf = new WeakMap<Modifier, string>();
+  const addEntryMods = (e: Entry | undefined, source: string, itemId?: string) => {
+    for (const m of e?.mechanics?.modifiers ?? []) {
+      const mod = { ...m, source: m.source ?? source };
+      if (itemId) scopeOf.set(mod, itemId);
+      modifiers.push(mod);
+    }
+  };
+  addEntryMods(raceEntry, c.race?.name ?? 'Raça');
+  addEntryMods(findContent(rules, c.origin?.uid)?.data, c.origin?.name ?? 'Origem');
+  addEntryMods(findContent(rules, c.deity?.uid)?.data, c.deity?.name ?? 'Divindade');
+  classEntries.forEach((e) => addEntryMods(e, e.title));
+  // Um poder repetido (ex.: dois Golpes Pessoais) não soma os mesmos modificadores duas vezes.
+  for (const uid of new Set(c.abilities.map((a) => a.uid).filter((u): u is string => !!u))) addEntryMods(findContent(rules, uid)?.data, c.abilities.find((a) => a.uid === uid)!.name);
+  for (const it of c.inventory) if (it.equipped && it.uid) addEntryMods(findContent(rules, it.uid)?.data, it.name, it.kind === 'arma' ? it.id : undefined);
+  for (const m of c.modifiers) modifiers.push({ target: m.target, op: m.op, value: m.value, condition: m.condition, source: m.source || 'Personalizado' });
+
+  // "pericias.*": vale para todos os testes de perícia.
+  const allSkillIds = rules.contents.filter((x) => x.type === 'pericia').map((x) => x.entryId);
+  for (const m of modifiers.splice(0).flatMap((m) => (m.target === 'pericias.*' ? allSkillIds.map((id) => ({ ...m, target: `pericias.${id}` })) : [m]))) modifiers.push(m);
+
+  // Atributos alterados por efeitos (ex.: Forma Selvagem): alvo "atributos.<id>", antes de PV, PM e perícias.
+  const attrCtx: EvalContext = { nivel: level, atributos: { ...atributos }, niveis, possui, situacao: Object.fromEntries(situations.map((x) => [x.key, x.value])) };
+  for (const m of modifiers) {
+    const id = m.target.startsWith('atributos.') ? m.target.slice('atributos.'.length) : '';
+    const a = attributes.find((x) => x.id === id);
+    if (!a || m.op !== 'add') continue;
+    if (m.condition && !safeEval(m.condition, attrCtx, 'condição de modificador')) continue;
+    const v = safeEval(m.value, attrCtx, `modificador de ${a.label}`);
+    a.bonus += v;
+    a.total += v;
+    atributos[a.id] = a.total;
+  }
+
+
+  // Classes: PV/PM por nível e características da progressão.
+  const baseCtx: EvalContext = { nivel: level, atributos };
+  let pvIniciais = 0;
+  let pvSubsequentes = 0;
+  let pmTotal = 0;
+  let first = true;
+  const classFeatures: ClassFeature[] = [];
+  const proficiencies: string[] = [];
+  const classSkillSet = new Set<string>();
+  for (const cl of c.classes) {
+    const entry = findContent(rules, cl.uid)?.data;
+    if (!entry) {
+      issues.push({ id: `classe-ausente:${cl.uid}`, state: 'warning', message: `A classe "${cl.name}" não está em nenhum pacote ativo.` });
+      continue;
+    }
+    const f = fieldsOf(entry);
+    for (let i = 0; i < cl.levels; i++) {
+      if (first) {
+        pvIniciais = safeEval(f.pvIniciais, baseCtx, `PV iniciais de ${cl.name}`);
+        first = false;
+      } else pvSubsequentes += Math.max(1, safeEval(f.pvPorNivel, baseCtx, `PV por nível de ${cl.name}`));
+      pmTotal += safeEval(f.pmPorNivel, baseCtx, `PM por nível de ${cl.name}`);
+    }
+    for (const step of entry.mechanics?.progression ?? []) {
+      if (step.level <= cl.levels && step.note) classFeatures.push({ className: cl.name, level: step.level, text: step.note });
+    }
+    proficiencies.push(...list(f.proficiencias));
+    const info = parseClassSkills(entry, rules);
+    for (const id of [...info.fixed, ...info.alternatives.flat(), ...info.options]) classSkillSet.add(id);
   }
 
   const context: EvalContext = {
@@ -363,14 +412,10 @@ function computeT20Sheet(
     raca: { deslocamento: Number(raceFields.deslocamento) || 0, variante: c.raceVariant ?? 0 },
     equipamento: { armadura, escudo, armaduraPesada, penalidade },
     // Níveis em cada classe, pela id da classe no pacote (ex.: niveis.arcanista).
-    niveis: Object.fromEntries(c.classes.map((cl) => [cl.uid.slice(cl.uid.indexOf(':') + 1), cl.levels])),
+    niveis,
     // Quantidade de poderes por categoria do pacote (ex.: poderes da Tormenta escalam com isso).
     // Poderes possuídos, pela id do assunto com "_" no lugar de "-" (ex.: possui.poder_estilo_de_duas_armas).
-    possui: c.abilities.reduce<Record<string, number>>((acc, a) => {
-      const id = a.uid ? findContent(rules, a.uid)?.entryId : undefined;
-      if (id) acc[id.replace(/-/g, '_')] = (acc[id.replace(/-/g, '_')] ?? 0) + 1;
-      return acc;
-    }, {}),
+    possui,
     poderes: {
       tormenta:
         c.abilities.filter((a) => a.uid && findContent(rules, a.uid)?.data.category === 'poderes-tormenta').length +
@@ -379,26 +424,10 @@ function computeT20Sheet(
     },
   };
 
-  // Modificadores: assuntos do personagem + personalizados.
-  const modifiers: Modifier[] = [];
-  const addEntryMods = (e: Entry | undefined, source: string) => {
-    for (const m of e?.mechanics?.modifiers ?? []) modifiers.push({ ...m, source: m.source ?? source });
-  };
-  addEntryMods(raceEntry, c.race?.name ?? 'Raça');
-  addEntryMods(findContent(rules, c.origin?.uid)?.data, c.origin?.name ?? 'Origem');
-  addEntryMods(findContent(rules, c.deity?.uid)?.data, c.deity?.name ?? 'Divindade');
-  classEntries.forEach((e) => addEntryMods(e, e.title));
-  for (const a of c.abilities) if (a.uid) addEntryMods(findContent(rules, a.uid)?.data, a.name);
-  for (const it of c.inventory) if (it.equipped && it.uid) addEntryMods(findContent(rules, it.uid)?.data, it.name);
-  for (const m of c.modifiers) modifiers.push({ target: m.target, op: m.op, value: m.value, condition: m.condition, source: m.source || 'Personalizado' });
-
-  // "pericias.*": vale para todos os testes de perícia.
-  const allSkillIds = rules.contents.filter((x) => x.type === 'pericia').map((x) => x.entryId);
-  for (const m of modifiers.splice(0).flatMap((m) => (m.target === 'pericias.*' ? allSkillIds.map((id) => ({ ...m, target: `pericias.${id}` })) : [m]))) modifiers.push(m);
 
   const globalFormulas = Object.fromEntries(Object.entries(formulas).filter(([k]) => !PER_ITEM.has(k)));
   // Alvos avaliados fora do cálculo global: por arma (ataque, dano, crítico), resistências e CD de magias.
-  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t === 'cdMagia';
+  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t === 'cdVeneno' || t.startsWith('atributos.');
   const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && !isAttackTarget(m.target));
   const globalOverrides = Object.fromEntries(Object.entries(c.overrides).filter(([k]) => !k.startsWith('pericias.')));
   const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides });
@@ -440,56 +469,129 @@ function computeT20Sheet(
   const pericias = Object.fromEntries(skills.map((s) => [s.id, Number.isFinite(s.total) ? s.total : 0]));
   const fullCtx: EvalContext = { ...ctx, pericias };
 
-  // Ataques.
-  // Ataque e dano: avaliados por arma (a condição pode usar arma.distancia e situacao.*).
+  // Ataques: avaliados por linha (a condição pode usar arma.*, situacao.* e golpe.*).
   const applies = (m: Modifier, ctx2: EvalContext) => !m.condition || Boolean(safeEval(m.condition, ctx2, 'condição de modificador'));
-  const sumFor = (target: string, ctx2: EvalContext) =>
-    modifiers.filter((m) => m.target === target && m.op === 'add' && applies(m, ctx2)).reduce((s, m) => s + safeEval(m.value, ctx2, `modificador de ${target}`), 0);
-  const diceFor = (ctx2: EvalContext) => {
+  const inScope = (m: Modifier, scope?: string) => !scopeOf.has(m) || scopeOf.get(m) === scope;
+  const sumFor = (target: string, ctx2: EvalContext, scope?: string) =>
+    modifiers.filter((m) => m.target === target && m.op === 'add' && inScope(m, scope) && applies(m, ctx2)).reduce((s, m) => s + safeEval(m.value, ctx2, `modificador de ${target}`), 0);
+  const diceFor = (ctx2: EvalContext, scope?: string) => {
     const bySides = new Map<string, number>();
     for (const m of modifiers) {
       const d = m.target.match(/^dano\.d(\d+)$/);
-      if (!d || m.op !== 'add' || !applies(m, ctx2)) continue;
+      if (!d || m.op !== 'add' || !inScope(m, scope) || !applies(m, ctx2)) continue;
       bySides.set(d[1]!, (bySides.get(d[1]!) ?? 0) + safeEval(m.value, ctx2, 'dados extras de dano'));
     }
     return [...bySides].filter(([, n]) => n > 0).map(([sides, n]) => `+${n}d${sides}`).join('');
   };
   const damageTable = findTable(rules, 'tabela-3-2');
-  const attacks: SheetAttack[] = c.inventory
-    .filter((it) => it.kind === 'arma' && it.equipped)
-    .map((it) => {
-      const f = it.fields ?? {};
-      const tags = list(f.tags).map(normalizeSearch);
-      const alcance = str(f.alcance);
-      const distancia = tags.length ? tags.some((t) => t.includes('distancia')) : !!alcance && alcance !== '—';
-      const actx = { ...fullCtx, arma: { distancia } };
-      const attack = (formulas.bonusAtaque ? safeEval(formulas.bonusAtaque, actx, `ataque de ${it.name}`) : 0) + sumFor('ataque', actx);
-      const dmgBonus = (formulas.bonusDano ? safeEval(formulas.bonusDano, actx, `dano de ${it.name}`) : 0) + sumFor('dano', actx);
-      const steps = Math.trunc(sumFor('dano.passo', actx));
-      const baseDice = str(f.dano) || '0';
-      const dice = (steps && damageTable ? stepDamage(baseDice, steps, damageTable) : baseDice) + diceFor(actx);
-      const crit = parseCritical(str(f.critico));
-      const threat = crit ? Math.max(2, crit.threat - Math.trunc(sumFor('critico.margem', actx))) : undefined;
-      const multiplier = crit ? Math.max(2, crit.multiplier + Math.trunc(sumFor('critico.multiplicador', actx))) : undefined;
-      return {
-        itemId: it.id,
-        name: it.name,
-        attack,
-        damage: dmgBonus ? `${dice}${dmgBonus > 0 ? '+' : ''}${dmgBonus}` : dice,
-        critical: crit ? formatCritical(threat!, multiplier!) : undefined,
-        threat,
-        multiplier,
-        range: alcance && alcance !== '—' ? alcance : undefined,
-        damageType: str(f.tipoDano) || undefined,
-      };
-    });
+  // Golpe Pessoal: os efeitos escolhidos entram como golpe.<chave>; fora do golpe ficam zerados.
+  const strikeAbilities = c.abilities
+    .map((a) => ({ a, e: a.uid ? findContent(rules, a.uid)?.data : undefined }))
+    .filter((x) => list(fieldsOf(x.e).efeitosGolpe).length > 0);
+  const golpeZero = Object.fromEntries(strikeAbilities.flatMap((x) => list(fieldsOf(x.e).efeitosGolpe).map((r) => [r.split('|')[0]!.trim(), 0])));
 
-  // Magias.
-  const spells: SheetSpell[] = c.spells.map((sp) => {
-    const circle = sp.circle ?? circleOf(findContent(rules, sp.uid)?.data);
-    const cost = formulas.custoMagia && circle !== undefined ? safeEval(formulas.custoMagia, { ...fullCtx, magia: { circulo: circle } }, `custo de ${sp.name}`) : null;
-    const enhancements = parseEnhancements(str(fieldsOf(findContent(rules, sp.uid)?.data).aprimoramentos));
-    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}) };
+  interface AttackSpec {
+    id: string;
+    scope?: string;
+    name: string;
+    dano: string;
+    critico: string;
+    alcance?: string;
+    tipo?: string;
+    arma: Record<string, boolean>;
+    golpe?: Record<string, number>;
+  }
+  const buildAttack = (sp: AttackSpec): SheetAttack => {
+    const actx = { ...fullCtx, arma: sp.arma, golpe: sp.golpe ?? golpeZero };
+    const attack = (formulas.bonusAtaque ? safeEval(formulas.bonusAtaque, actx, `ataque de ${sp.name}`) : 0) + sumFor('ataque', actx, sp.scope);
+    const dmgBonus = (formulas.bonusDano ? safeEval(formulas.bonusDano, actx, `dano de ${sp.name}`) : 0) + sumFor('dano', actx, sp.scope);
+    const steps = Math.trunc(sumFor('dano.passo', actx, sp.scope));
+    const extraDice = Math.trunc(sumFor('dano.dados', actx, sp.scope));
+    let dice = steps && damageTable ? stepDamage(sp.dano, steps, damageTable) : sp.dano;
+    if (extraDice) dice = addDice(dice, extraDice);
+    dice += diceFor(actx, sp.scope);
+    const crit = parseCritical(sp.critico);
+    const threat = crit ? Math.max(2, crit.threat - Math.trunc(sumFor('critico.margem', actx, sp.scope))) : undefined;
+    const multiplier = crit ? Math.max(2, crit.multiplier + Math.trunc(sumFor('critico.multiplicador', actx, sp.scope))) : undefined;
+    return {
+      itemId: sp.id,
+      name: sp.name,
+      attack,
+      damage: dmgBonus ? `${dice}${dmgBonus > 0 ? '+' : ''}${dmgBonus}` : dice,
+      critical: crit ? formatCritical(threat!, multiplier!) : undefined,
+      threat,
+      multiplier,
+      range: sp.alcance,
+      damageType: sp.tipo,
+    };
+  };
+
+  // Armas equipadas (somem nas formas em que o equipamento desaparece).
+  const hideWeapons = situations.some((x) => x.value > 0 && unarmedSituations.has(x.key));
+  const weaponSpecs: AttackSpec[] = [];
+  for (const it of c.inventory) {
+    if (it.kind !== 'arma' || !it.equipped || hideWeapons) continue;
+    const f: Fields = { ...fieldsOf(it.uid ? findContent(rules, it.uid)?.data : undefined), ...(it.fields ?? {}) };
+    const flags = weaponFlags(f);
+    const dano = str(f.dano) || '0';
+    const parts = dano.split('/');
+    const alcance = str(f.alcance);
+    const range = alcance && alcance !== '—' ? alcance : undefined;
+    const base = { scope: it.id, critico: str(f.critico), tipo: str(f.tipoDano) || undefined };
+    if (f.adaptavel && parts.length === 2) {
+      // Adaptável: "pode ser usada com as duas mãos para aumentar seu dano" (o dano com duas mãos vem da tabela).
+      weaponSpecs.push({ ...base, id: it.id, name: `${it.name} (uma mão)`, dano: parts[0]!, alcance: range, arma: flags });
+      weaponSpecs.push({ ...base, id: `${it.id}:duas-maos`, name: `${it.name} (duas mãos)`, dano: parts[1]!, arma: { ...flags, duasMaos: true, leve: false } });
+    } else weaponSpecs.push({ ...base, id: it.id, name: it.name, dano: f.dupla ? parts[0]! : dano, alcance: range, arma: flags });
+    // Arma corpo a corpo com alcance também pode ser arremessada (teste de Pontaria, soma Força).
+    if (!flags.distancia && range) {
+      weaponSpecs.push({ ...base, id: `${it.id}:arremesso`, name: `${it.name} (arremesso)`, dano: parts[0]!, alcance: range, arma: { ...flags, distancia: true, arremesso: true, disparo: false } });
+    }
+  }
+
+  // Ataques declarados pelos assuntos (desarmado, armas naturais): "Nome|dano|crítico|tipo|natureza|condição".
+  // Mesmo nome é a mesma arma: vale a de maior dano médio entre as que se aplicam.
+  const declared = new Map<string, { avg: number; spec: AttackSpec }>();
+  const declareAttacks = (e: Entry | undefined) => {
+    for (const raw of list(fieldsOf(e).ataques)) {
+      const [name = '', dano = '', critico = '', tipo = '', natureza = '', cond = ''] = raw.split('|').map((x) => x.trim());
+      if (!name || !dano) continue;
+      const arma = { distancia: false, arremesso: false, disparo: false, desarmado: natureza === 'desarmado', natural: natureza === 'natural', leve: true, duasMaos: false, agil: false, fogo: false };
+      if (cond && !safeEval(cond, { ...fullCtx, arma }, `ataque ${name}`)) continue;
+      const avg = averageDice(dano);
+      const prev = declared.get(name);
+      if (!prev || avg > prev.avg) declared.set(name, { avg, spec: { id: `ataque:${normalizeSearch(name)}`, name, dano, critico, tipo: tipo && tipo !== '—' ? tipo : undefined, arma } });
+    }
+  };
+  for (const se of skillEntries) declareAttacks(se.data);
+  declareAttacks(raceEntry);
+  declareAttacks(findContent(rules, c.origin?.uid)?.data);
+  declareAttacks(findContent(rules, c.deity?.uid)?.data);
+  classEntries.forEach((e) => declareAttacks(e));
+  for (const a of c.abilities) if (a.uid) declareAttacks(findContent(rules, a.uid)?.data);
+  for (const it of c.inventory) if (it.equipped && it.uid) declareAttacks(findContent(rules, it.uid)?.data);
+  const allSpecs = [...weaponSpecs, ...[...declared.values()].map((d) => d.spec)];
+  const attacks: SheetAttack[] = allSpecs.map(buildAttack);
+
+  const strikes: SheetStrike[] = strikeAbilities.map(({ a, e }) => {
+    const conf = c.strikes?.[a.id];
+    const effects = list(fieldsOf(e).efeitosGolpe).map((raw) => {
+      const [key = '', label = key, cost = '0', max = '1', text = ''] = raw.split('|').map((x) => x.trim());
+      const m = Math.max(1, Number(max) || 1);
+      return { key, label, cost: Number(cost) || 0, max: m, value: Math.max(0, Math.min(m, Math.floor(conf?.effects?.[key] ?? 0))), text };
+    });
+    // "A soma deles será o custo do Golpe Pessoal (mínimo 1 PM)."
+    const cost = Math.max(1, effects.reduce((sum, x) => sum + x.cost * x.value, 0));
+    const golpe = { ...golpeZero, ...Object.fromEntries(effects.map((x) => [x.key, x.value])) };
+    const base = allSpecs.find((w) => w.id === conf?.itemId) ?? allSpecs[0];
+    return {
+      abilityId: a.id,
+      name: a.name,
+      itemId: base?.id,
+      effects,
+      cost,
+      attack: base ? buildAttack({ ...base, id: `golpe:${a.id}`, name: `${a.name} (${base.name})`, golpe }) : undefined,
+    };
   });
 
   // Resistências específicas (alvo "resistencias.<chave>"), com as condições avaliadas na ficha.
@@ -510,6 +612,9 @@ function computeT20Sheet(
   if (formulas.cdEfeito) {
     const dcFor = (attr: string) => safeEval(formulas.cdEfeito, { ...fullCtx, efeito: { atributo: atributos[attr] ?? 0 } }, 'CD');
     const spellBonus = sumFor('cdMagia', fullCtx);
+    // Venenos: "CD definida pelo aplicador do veneno, atributo-chave Int".
+    const hasPoison =
+      modifiers.some((m) => m.target === 'cdVeneno') || c.inventory.some((it) => normalizeSearch(str((it.fields ?? {}).categoriaItem)).includes('veneno'));
     dcs = {
       attributes: attributes.map((a) => ({ id: a.id, abbr: a.abbr, value: dcFor(a.id) })),
       spells: c.classes.flatMap((cl) => {
@@ -521,8 +626,21 @@ function computeT20Sheet(
         const attr = chosen && options.includes(chosen) ? chosen : options[0]!;
         return [{ classUid: cl.uid, className: cl.name, attribute: attr, value: dcFor(attr) + spellBonus, options: [...new Set(options)] }];
       }),
+      ...(hasPoison ? { poison: dcFor('int') + sumFor('cdVeneno', fullCtx) } : {}),
     };
   }
+
+  // Magias (a CD aparece nas que pedem teste de resistência; "cdMagia.<escola>" soma na escola).
+  const spells: SheetSpell[] = c.spells.map((sp) => {
+    const entry = findContent(rules, sp.uid)?.data;
+    const ef = fieldsOf(entry);
+    const circle = sp.circle ?? circleOf(entry);
+    const cost = formulas.custoMagia && circle !== undefined ? safeEval(formulas.custoMagia, { ...fullCtx, magia: { circulo: circle } }, `custo de ${sp.name}`) : null;
+    const enhancements = parseEnhancements(str(ef.aprimoramentos));
+    const school = normalizeSearch(str(ef.escola)).replace(/[^a-z0-9]/g, '');
+    const dc = dcs?.spells.length && str(ef.resistencia) ? Math.max(...dcs.spells.map((x) => x.value)) + (school ? sumFor(`cdMagia.${school}`, fullCtx) : 0) : undefined;
+    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}), ...(dc !== undefined ? { dc } : {}) };
+  });
 
   // Recursos.
   const resources = rules.resources.map((r) => {
@@ -639,7 +757,47 @@ function computeT20Sheet(
     situations,
     ...(resistances.length ? { resistances } : {}),
     ...(dcs ? { dcs } : {}),
+    ...(strikes.length ? { strikes } : {}),
   };
+}
+
+/** Propriedades da arma para as condições (arma.distancia, arremesso, disparo, leve, agil, fogo… e os campos verdadeiro/falso). */
+function weaponFlags(f: Fields): Record<string, boolean> {
+  const tags = list(f.tags).map(normalizeSearch);
+  const alcance = str(f.alcance);
+  const distancia = tags.length ? tags.some((t) => t.includes('distancia')) : !!alcance && alcance !== '—';
+  const bools = Object.fromEntries(Object.entries(f).filter(([, v]) => typeof v === 'boolean')) as Record<string, boolean>;
+  const emp = normalizeSearch(str(f.empunhadura));
+  return {
+    ...bools,
+    distancia,
+    arremesso: !!f.arremesso,
+    disparo: distancia && !f.arremesso,
+    desarmado: false,
+    natural: false,
+    leve: emp.includes('leve') || tags.includes('leve'),
+    duasMaos: emp.includes('duas') || tags.some((t) => t.includes('duas maos')),
+    agil: !!f.agil,
+    fogo: normalizeSearch(str(f.proficiencia)).includes('fogo'),
+  };
+}
+
+/** Dano médio de "2d6+1" (para escolher a melhor entre armas de mesmo nome). */
+export function averageDice(dice: string): number {
+  let total = 0;
+  for (const m of dice.replace(/\s/g, '').matchAll(/([+-]?)(\d*)d(\d+)|([+-]?)(\d+)/gi)) {
+    if (m[3]) total += (m[1] === '-' ? -1 : 1) * (Number(m[2]) || 1) * ((Number(m[3]) + 1) / 2);
+    else total += (m[4] === '-' ? -1 : 1) * Number(m[5]);
+  }
+  return total;
+}
+
+/** "Um dado extra de dano do mesmo tipo": 2d6 → 3d6 (em cada parte de "1d8/1d10"). */
+export function addDice(dice: string, n: number): string {
+  return dice
+    .split('/')
+    .map((part) => part.replace(/^(\d*)d(\d+)/i, (_, a: string, b: string) => `${Math.max(1, (Number(a) || 1) + n)}d${b}`))
+    .join('/');
 }
 
 /** "19/x3" → { threat: 19, multiplier: 3 }; "x4" → 20 e 4; "18" → 18 e 2. Vazio → null. */

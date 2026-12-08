@@ -47,10 +47,19 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   ameaça e multiplicador (`critico.margem`/`critico.multiplicador`) e passos de dano (`dano.passo`, pela Tabela
   3-2 do pacote); CD por atributo e CD das magias (fórmula `cdEfeito`, atributo-chave da classe — o arcanista
   escolhe na ficha; alvo `cdMagia`); resistências específicas (`resistencias.<tipo>`); e Duas Armas/Ambidestria
-  como botão (–2 no ataque, sem penalidade com os dois poderes; contexto `possui.<id_do_poder>`). Ficam só no
-  texto: ataques desarmados e armas naturais (Lutador, Druida, Corpo Aberrante), Golpe Pessoal, CD de escolas e
-  de venenos específicos, habilidade Adaptável das armas, bônus contra um tipo de criatura (estão como botões) e
-  a restrição "corpo a corpo e de arremesso" (Crítico Brutal vale só corpo a corpo).
+  como botão (–2 no ataque, sem penalidade com os dois poderes; contexto `possui.<id_do_poder>`). Ataques
+  sem arma vêm do campo `ataques` ("Nome|dano|crítico|tipo|natureza|condição"; o desarmado básico fica na
+  perícia Luta; mesmo nome = vale o de maior dano médio): Briga do lutador, Estilo Desarmado, chifres, mordidas,
+  patas e as armas naturais das formas do druida. Formas de animal são botões com intensidade (básica,
+  aprimorada, superior), mudam atributos (`atributos.<id>`), Defesa, RD e Furtividade e escondem as armas
+  (situação com a marca `semArmas`). Armas adaptáveis ganham linha de duas mãos; armas corpo a corpo com
+  alcance ganham linha de arremesso; campos da arma (`arremesso`, `agil`, `funda`…) entram nas condições;
+  modificadores de uma arma valem só para ela (Desbalanceada). Golpe Pessoal: efeitos com custo montados na
+  ficha (`efeitosGolpe`, contexto `golpe.<efeito>`, mínimo 1 PM). CD dos venenos (Int + `cdVeneno`) e CD por
+  escola (`cdMagia.<escola>`, escolha de Especialista em Escola ao subir de nível). Ficam só no texto: efeitos
+  do Golpe Pessoal sem número (Amplo, Atordoante…), Linhagem Feérica do feiticeiro (sem assunto próprio),
+  deslocamentos especiais das formas (voo, escalada, natação), tamanho em manobras e o –2 por atacar com as
+  duas armas naturais da Forma Ágil.
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas

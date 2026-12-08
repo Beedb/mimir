@@ -36,7 +36,8 @@ custo de aprimoramentos de magias.
   "+N PM" abrem um diálogo para marcar os usados e somar o custo.
 - **Depois (pacote v1.10.0):** crítico (margem e multiplicador), passos de dano pela Tabela 3-2, CD por
   atributo e das magias (atributo-chave da classe), resistências específicas e Duas Armas/Ambidestria
-  calculados na ficha; detalhes e o que ficou de fora em `pendencias.md`.
+  calculados na ficha; na v1.11.0, ataques desarmados e armas naturais, formas do druida, Golpe Pessoal,
+  armas adaptáveis/de arremesso e CD de venenos e por escola. Detalhes e o que ficou de fora em `pendencias.md`.
 
 ### C. Material para os jogadores
 Exportar uma "visão do jogador" autossuficiente (mapa público, fichas, handouts, resumo de sessões) como

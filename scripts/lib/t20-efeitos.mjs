@@ -7,8 +7,12 @@
  *
  * Alvos: derivados da ficha (defesa, pvMax, pmMax, deslocamento) ou "pericias.<id>";
  * por arma: "ataque", "dano", "dano.dN" (dados extras), "dano.passo" (Tabela 3-2),
- * "critico.margem" e "critico.multiplicador"; "resistencias.<tipo>" (bônus em testes
- * de resistência contra o tipo de efeito) e "cdMagia" (CD para resistir às magias).
+ * "critico.margem" e "critico.multiplicador", "dano.dados" (dados a mais do mesmo tipo);
+ * "resistencias.<tipo>" (bônus em testes de resistência contra o tipo de efeito; "rd" é
+ * redução de dano), "cdMagia" / "cdMagia.<escola>" (CD para resistir às magias),
+ * "cdVeneno" (CD dos venenos que o personagem aplica) e "atributos.<id>".
+ * Condições por arma: arma.distancia, arremesso, disparo, desarmado, natural, leve,
+ * agil, fogo e os demais campos verdadeiro/falso da arma.
  */
 const add = (target, value, condition) => ({ target, op: 'add', value: String(value), ...(condition ? { condition } : {}) });
 const pericias = (ids, value, condition) => ids.map((id) => add(`pericias.${id}`, value, condition));
@@ -44,7 +48,7 @@ export const EFEITOS = {
   anao: [add('pvMax', 'nivel + 2')], // +3 PV no 1º nível e +1 por nível seguinte
   elfo: [add('pmMax', 'nivel'), ...pericias(['misticismo', 'percepcao'], 2)], // +1 PM por nível; +2 em Misticismo e Percepção
   goblin: pericias(['fortitude'], 2), // +2 em Fortitude
-  hynne: pericias(['enganacao'], 2), // +2 em Enganação
+  hynne: [...pericias(['enganacao'], 2), add('dano.passo', 1, 'arma.arremesso or arma.funda')], // +2 em Enganação; Arremessador: funda ou arma de arremesso, dano um passo maior
   minotauro: [add('defesa', 1)], // +1 na Defesa
   // ---- Poderes de classe (só os permanentes ou com condição que a ficha avalia)
   'poder-arcanista-poder-magico': [add('pmMax', 'niveis.arcanista')], // +1 PM por nível de arcanista
@@ -89,8 +93,39 @@ export const EFEITOS = {
   'poder-origem-coracao-heroico': [add('resistencias.medo', 2)], // +2 em testes de resistência contra medo
   'poder-origem-estoico': [add('resistencias.medo', 2), add('resistencias.danoPsiquico', 2)], // +2 contra medo e dano psíquico
   // ---- Crítico, passo de dano e CD
-  'poder-barbaro-critico-brutal': [add('critico.multiplicador', 1, 'not(arma.distancia)')], // +1 no multiplicador com armas corpo a corpo (e de arremesso)
+  'poder-barbaro-critico-brutal': [add('critico.multiplicador', 1, 'not(arma.distancia) or arma.arremesso')], // +1 no multiplicador com armas corpo a corpo e de arremesso
   guerreiro: [add('dano.passo', 1, 'niveis.guerreiro >= 20')], // Campeão (20º nível): o dano de todos os ataques aumenta em um passo
+  // ---- Venenos: "a CD para resistir aos seus venenos aumenta em +N"
+  'poder-ladino-veneno-potente': [add('cdVeneno', 5)],
+  'poder-sangue-ofidico': [add('resistencias.veneno', 5), add('cdVeneno', 2)],
+  'poder-veneficio': [add('cdVeneno', 2)],
+  'poder-druida-coracao-da-selva': [add('cdVeneno', 2)],
+  // ---- Ataques desarmados e armas naturais
+  // Lutador — Casca Grossa: Con na Defesa (limitada pelo nível, sem armadura pesada); +1 no 7º nível e a cada quatro.
+  // Golpe Cruel (5º): margem de ameaça desarmada +1. Golpe Violento (9º): multiplicador desarmado +1.
+  lutador: [
+    add('defesa', 'min(atributos.con, nivel)', 'niveis.lutador >= 3 and not(equipamento.armaduraPesada)'),
+    add('defesa', 'floor((niveis.lutador - 3) / 4)', 'niveis.lutador >= 7'),
+    add('critico.margem', 1, 'arma.desarmado and niveis.lutador >= 5'),
+    add('critico.multiplicador', 1, 'arma.desarmado and niveis.lutador >= 9'),
+  ],
+  'poder-lutador-trincado': [add('dano', 'atributos.con', 'arma.desarmado')], // soma Constituição no dano desarmado
+  // Corpo Aberrante: dano desarmado um passo maior, mais um a cada quatro outros poderes da Tormenta.
+  'poder-corpo-aberrante': [add('dano.passo', '1 + floor((poderes.tormenta - 1) / 4)', 'arma.desarmado')],
+  'poder-druida-presas-afiadas': [add('critico.margem', 2, 'arma.natural')], // margem das armas naturais +2
+  // Estilos ligados ao tipo da arma (antes eram botões).
+  'poder-estilo-de-disparo': [add('dano', 'atributos.des', 'arma.disparo')], // arma de disparo: soma Destreza no dano
+  'poder-estilo-de-arremesso': [add('dano', 2, 'arma.arremesso'), add('ataque', 2, 'arma.arremesso and possui.poder_saque_rapido > 0')], // +2 no dano; com Saque Rápido, +2 no ataque
+  'poder-bucaneiro-pistoleiro': [add('dano', 2, 'arma.fogo')], // +2 no dano com armas de fogo
+  'poder-bucaneiro-esgrimista': [add('dano', 'min(atributos.int, nivel)', 'not(arma.distancia) and (arma.leve or arma.agil)')], // arma corpo a corpo leve ou ágil: Int no dano (limitado pelo nível)
+  'poder-guerreiro-esgrimista': [add('dano', 'min(atributos.int, nivel)', 'not(arma.distancia) and (arma.leve or arma.agil)')],
+  // Golpe Pessoal: os efeitos escolhidos ficam em golpe.<chave> (só no ataque do golpe).
+  'poder-guerreiro-golpe-pessoal': [
+    add('dano.dados', 'golpe.brutal', 'golpe.brutal > 0'), // Brutal: um dado extra de dano do mesmo tipo
+    add('critico.multiplicador', 'golpe.destruidor', 'golpe.destruidor > 0'), // Destruidor: multiplicador +1
+    add('critico.margem', 'if(golpe.letal >= 2, 5, 2 * golpe.letal)', 'golpe.letal > 0'), // Letal: margem +2 (duas vezes: +5)
+    add('dano.d6', '2 * golpe.elemental', 'golpe.elemental > 0'), // Elemental: +2d6 por escolha
+  ],
   'poder-arcanista-fortalecimento-arcano': [add('cdMagia', 'if(niveis.arcanista >= 13, 2, 1)')], // CD +1; +2 se lança magias de 4º círculo (13º nível)
   // Golem: montado no script a partir das perícias com penalidade de armadura.
   // ---- Poderes de origem (só os bônus sem condição)
@@ -111,6 +146,13 @@ export const EFEITOS = {
  */
 export const ESCOLHAS_PODER = {
   'poder-cavaleiro-etiqueta': { escolhaPericias: ['diplomacia', 'nobreza'], bonusEscolhaPericia: 2 },
+  // Especialista em Escola: "Escolha uma escola de magia. A CD para resistir a suas magias dessa escola aumenta em +2."
+  'poder-arcanista-especialista-em-escola': {
+    escolhaOpcoes: ['abjuracao|Abjuração', 'adivinhacao|Adivinhação', 'convocacao|Convocação', 'encantamento|Encantamento', 'evocacao|Evocação', 'ilusao|Ilusão', 'necromancia|Necromancia', 'transmutacao|Transmutação'],
+    escolhaAlvo: 'cdMagia.{}',
+    escolhaValor: '2',
+    escolhaRotulo: 'Escola',
+  },
 };
 export const AUMENTO_ATRIBUTO = /-aumento-de-atributo$/; // "Você recebe +1 em um atributo."
 
@@ -125,6 +167,8 @@ export const ESCOLHAS_RACA = {
  */
 const on = (k) => `situacao.${k} > 0`;
 const melee = (k) => `situacao.${k} > 0 and not(arma.distancia)`;
+const empunhada = (k) => `${melee(k)} and not(arma.desarmado) and not(arma.natural)`;
+const desarmado = (k) => `situacao.${k} > 0 and arma.desarmado`;
 const RES = ['fortitude', 'reflexos', 'vontade'];
 const sit = (situacoes, modifiers) => ({ situacoes, modifiers });
 const marcaDados = (cond) => [
@@ -133,6 +177,10 @@ const marcaDados = (cond) => [
   add('dano.d12', 'if(situacao.marca == 3, 1, 0)', cond),
   add('dano.d10', 'if(situacao.marca == 5, 2, 0)', cond),
 ];
+// Formas do druida e o valor por intensidade (básica, aprimorada, superior).
+const FORMAS = [['formaAgil', 'Forma Ágil'], ['formaFeroz', 'Forma Feroz'], ['formaResistente', 'Forma Resistente'], ['formaSorrateira', 'Forma Sorrateira'], ['formaVeloz', 'Forma Veloz']];
+const TIER_MAX = '1 + possui.poder_druida_forma_selvagem_aprimorada + possui.poder_druida_forma_selvagem_superior';
+const tier = (k, target, a, b, c) => (a === b && b === c && a === 0 ? [] : [add(target, `if(situacao.${k} >= 3, ${c}, if(situacao.${k} == 2, ${b}, ${a}))`, on(k))]);
 // Duas armas: "sofre –2 em todos os testes de ataque"; com Estilo de Duas Armas e Ambidestria, sem penalidade.
 const DUAS = 'duasArmas|Duas armas (agredir)';
 
@@ -166,15 +214,13 @@ export const SITUACOES = {
   // ---- Poderes gerais
   'poder-estilo-de-duas-maos': sit(['duasMaos|Arma de duas mãos'], [add('dano', 5, melee('duasMaos'))]),
   // Ataque Preciso: arma corpo a corpo numa mão e nada na outra, +2 na margem de ameaça e +1 no multiplicador.
-  'poder-ataque-preciso': sit(['umaArma|Uma arma, mão livre'], [add('critico.margem', 2, melee('umaArma')), add('critico.multiplicador', 1, melee('umaArma'))]),
+  'poder-ataque-preciso': sit(['umaArma|Uma arma, mão livre'], [add('critico.margem', 2, empunhada('umaArma')), add('critico.multiplicador', 1, empunhada('umaArma'))]),
   'poder-estilo-de-duas-armas': sit([DUAS], [add('ataque', -2, 'situacao.duasArmas > 0 and possui.poder_guerreiro_ambidestria + possui.poder_cacador_ambidestria == 0')]),
   'poder-guerreiro-ambidestria': sit([DUAS], [add('ataque', -2, 'situacao.duasArmas > 0 and possui.poder_estilo_de_duas_armas == 0')]),
   'poder-cacador-ambidestria': sit([DUAS], [add('ataque', -2, 'situacao.duasArmas > 0 and possui.poder_estilo_de_duas_armas + possui.poder_guerreiro_ambidestria == 0')]),
-  'poder-estilo-de-uma-arma': sit(['umaArma|Uma arma, mão livre'], [add('defesa', 2, on('umaArma')), add('ataque', 2, melee('umaArma'))]),
+  'poder-estilo-de-uma-arma': sit(['umaArma|Uma arma, mão livre'], [add('defesa', 2, on('umaArma')), add('ataque', 2, empunhada('umaArma'))]), // exceto ataques desarmados
   'poder-estilo-de-arma-longa': sit(['armaLonga|Arma alongada'], [add('ataque', 2, on('armaLonga'))]),
   'poder-foco-em-arma': sit(['focoArma|Arma do Foco em Arma'], [add('ataque', 2, on('focoArma'))]),
-  'poder-estilo-de-disparo': sit(['disparo|Arma de disparo'], [add('dano', 'atributos.des', on('disparo'))]),
-  'poder-estilo-de-arremesso': sit(['arremesso|Arma de arremesso'], [add('dano', 2, on('arremesso'))]),
   'poder-ataque-poderoso': sit(['ataquePoderoso|Ataque Poderoso'], [add('ataque', -2, melee('ataquePoderoso')), add('dano', 5, melee('ataquePoderoso'))]),
   'poder-combate-defensivo': sit(['combateDefensivo|Combate Defensivo'], [add('ataque', -2, on('combateDefensivo')), add('defesa', 5, on('combateDefensivo'))]),
   'poder-derrubar-aprimorado': sit(['derrubar|Derrubando'], [add('ataque', 2, on('derrubar'))]),
@@ -191,8 +237,6 @@ export const SITUACOES = {
   'poder-espada-justiceira': sit(['espadaJusticeira|Espada Justiceira'], [add('dano.passo', 1, melee('espadaJusticeira'))]),
   // Armamento Aberrante: o dano aumenta em um passo para cada dois outros poderes da Tormenta.
   'poder-armamento-aberrante': sit(['armamentoAberrante|Arma aberrante'], [add('dano.passo', 'floor((poderes.tormenta - 1) / 2)', on('armamentoAberrante'))]),
-  // Hynne (Arremessador): ataque à distância com funda ou arma de arremesso, dano um passo maior.
-  hynne: sit(['arremessador|Funda ou arma de arremesso'], [add('dano.passo', 1, 'situacao.arremessador > 0 and arma.distancia')]),
   'poder-furia-divina': sit(['furiaDivina|Fúria Divina'], [add('ataque', 2, melee('furiaDivina')), add('dano', 2, melee('furiaDivina'))]),
   'poder-empunhadura-rubra': sit(['empunhaduraRubra|Empunhadura Rubra'], pericias(['luta'], TORMENTA, on('empunhaduraRubra'))),
   'poder-visco-rubro': sit(['viscoRubro|Visco Rubro'], [add('dano', TORMENTA, melee('viscoRubro'))]),
@@ -208,9 +252,6 @@ export const SITUACOES = {
   'poder-bucaneiro-touche': sit(['touche|Touché (2 PM)'], [add('dano.passo', 1, melee('touche')), add('critico.margem', 5, melee('touche'))]),
   'poder-bucaneiro-abusar-dos-fracos': sit(['alvoComMedo|Alvo sob efeito de medo'], [add('dano.passo', 1, on('alvoComMedo'))]),
   'poder-bucaneiro-grudar-o-cano': sit(['grudarCano|Arma de fogo em alvo adjacente'], [add('dano.passo', 1, 'situacao.grudarCano > 0 and arma.distancia')]),
-  'poder-bucaneiro-esgrimista': sit(['esgrimaBuc|Arma leve ou ágil'], [add('dano', 'min(atributos.int, nivel)', melee('esgrimaBuc'))]),
-  'poder-guerreiro-esgrimista': sit(['esgrimaGue|Arma leve ou ágil'], [add('dano', 'min(atributos.int, nivel)', melee('esgrimaGue'))]),
-  'poder-bucaneiro-pistoleiro': sit(['armaFogo|Arma de fogo'], [add('dano', 2, on('armaFogo'))]),
   'poder-guerreiro-especializacao-em-arma': sit(['especializacao|Arma especializada'], [add('dano', 2, on('especializacao'))]),
   // Mestre em Arma: com a arma escolhida (a mesma da Especialização), dano um passo maior.
   'poder-guerreiro-mestre-em-arma': sit(['especializacao|Arma especializada'], [add('dano.passo', 1, on('especializacao'))]),
@@ -220,6 +261,22 @@ export const SITUACOES = {
   'poder-cacador-ponto-fraco': sit([], [add('critico.margem', 'if(situacao.inimigo > 0, 4, 2)', on('marca'))]),
   // Inimigo de (Criatura): dobra os dados de bônus da Marca da Presa contra o tipo escolhido.
   'poder-cacador-inimigo-de-criatura': sit(['inimigo|Alvo do tipo do Inimigo'], marcaDados('situacao.marca > 0 and situacao.inimigo > 0')),
+  // ---- Lutador (ataques desarmados)
+  'poder-lutador-ate-acertar': sit(['ateAcertar|Até Acertar (erros seguidos)|10'], [add('ataque', '2 * situacao.ateAcertar', desarmado('ateAcertar')), add('dano', '2 * situacao.ateAcertar', desarmado('ateAcertar'))]),
+  // Golpe Imprudente: um dado de dano extra do mesmo tipo e –5 na Defesa.
+  'poder-lutador-golpe-imprudente': sit(['golpeImprudente|Golpe Imprudente'], [add('dano.dados', 1, desarmado('golpeImprudente')), add('defesa', -5, on('golpeImprudente'))]),
+  'poder-lutador-chave': sit(['agarrando|Agarrando (manobra para dano)'], [add('dano.passo', 1, desarmado('agarrando'))]),
+  // ---- Formas de animal (equipamento desaparece: a ficha esconde os ataques com armas)
+  // Forma Selvagem: intensidade 1 = básica, 2 = aprimorada, 3 = superior (conforme os poderes possuídos).
+  'poder-druida-forma-selvagem': sit(FORMAS.map(([k, l]) => `${k}|${l}|${TIER_MAX}|0|semArmas`), [
+    ...tier('formaAgil', 'atributos.des', 2, 4, 6), ...tier('formaAgil', 'deslocamento', 0, 3, 6), ...tier('formaAgil', 'pericias.furtividade', 0, -2, -2),
+    ...tier('formaFeroz', 'atributos.for', 3, 5, 10), ...tier('formaFeroz', 'defesa', 2, 4, 6), ...tier('formaFeroz', 'pericias.furtividade', 0, -2, -5),
+    ...tier('formaResistente', 'defesa', 5, 8, 10), ...tier('formaResistente', 'resistencias.rd', 5, 8, 10), ...tier('formaResistente', 'atributos.for', 0, 3, 5), ...tier('formaResistente', 'pericias.furtividade', 0, -2, -5),
+    ...tier('formaSorrateira', 'atributos.des', 2, 4, 6), ...tier('formaSorrateira', 'pericias.furtividade', 2, 5, 5),
+    ...tier('formaVeloz', 'atributos.des', 2, 4, 6),
+  ]),
+  // Forma de Macaco: tamanho Minúsculo (+5 em Furtividade); o equipamento desaparece.
+  'poder-forma-de-macaco': sit(['formaMacaco|Forma de Macaco|1|0|semArmas'], pericias(['furtividade'], 5, on('formaMacaco'))),
   'poder-cacador-escaramuca': sit(['escaramuca|Escaramuça (moveu 6m+)'], [add('defesa', 2, on('escaramuca')), ...pericias(['reflexos'], 2, on('escaramuca')), add('dano.d8', 1, on('escaramuca'))]),
   // Escaramuça Superior: os bônus aumentam para +5 e +1d12.
   'poder-cacador-escaramuca-superior': sit([], [add('defesa', 3, on('escaramuca')), ...pericias(['reflexos'], 3, on('escaramuca')), add('dano.d8', -1, on('escaramuca')), add('dano.d12', 1, on('escaramuca'))]),
@@ -237,4 +294,44 @@ export const SITUACOES = {
   'poder-clerigo-missa-escudo-divino': sit(['missaEscudo|Missa: Escudo Divino'], [add('defesa', 1, on('missaEscudo')), ...pericias(RES, 1, on('missaEscudo'))]),
   // Até o fim da cena: +3m de deslocamento e +5 em Acrobacia e Atletismo.
   'poder-ladino-fuga-formidavel': sit(['fuga|Fuga Formidável'], [add('deslocamento', 3, on('fuga')), ...pericias(['acrobacia', 'atletismo'], 5, on('fuga'))]),
+};
+
+/** "Esta arma é ágil/adaptável…": campos da arma (o texto vem da descrição; estes não estão em adjetivos). */
+export const ARMAS = {
+  'arma-azagaia': { arremesso: true }, // "própria para arremesso"
+  'arma-rede': { arremesso: true },
+  'arma-funda': { funda: true, forcaNoDano: true }, // "você aplica sua Força a rolagens de dano com uma funda"
+};
+
+/**
+ * Ataques que não vêm de armas do inventário: "Nome|dano|crítico|tipo|natureza|condição".
+ * Mesmo nome = a mesma arma; vale a de maior dano médio entre as que se aplicam.
+ * O ataque desarmado básico fica na perícia Luta (todo personagem a tem).
+ */
+const naturalForma = (k, l, dados) => dados.map((d, i) => `Arma natural (${l})|${d}|${k === 'formaAgil' ? '19' : 'x2'}|—|natural|situacao.${k} ${dados.length === 1 ? '> 0' : i === 2 ? '>= 3' : `== ${i + 1}`}`);
+export const ATAQUES = {
+  // "Um ataque desarmado ... causa dano de impacto não letal (1d3 ...)".
+  luta: ['Ataque desarmado|1d3|x2|Impacto (não letal)|desarmado|'],
+  // Briga: 1d6, 1d8 (5º), 1d10 (9º), 2d6 (13º), 2d8 (17º); Dono da Rua (20º): 2d10.
+  lutador: [
+    'Ataque desarmado|1d6|x2|Impacto|desarmado|',
+    'Ataque desarmado|1d8|x2|Impacto|desarmado|niveis.lutador >= 5',
+    'Ataque desarmado|1d10|x2|Impacto|desarmado|niveis.lutador >= 9',
+    'Ataque desarmado|2d6|x2|Impacto|desarmado|niveis.lutador >= 13',
+    'Ataque desarmado|2d8|x2|Impacto|desarmado|niveis.lutador >= 17',
+    'Ataque desarmado|2d10|x2|Impacto|desarmado|niveis.lutador >= 20',
+  ],
+  'poder-estilo-desarmado': ['Ataque desarmado|1d6|x2|Impacto|desarmado|'], // ataques desarmados causam 1d6
+  minotauro: ['Chifres|1d6|x2|Perfuração|natural|'],
+  trog: ['Mordida|1d6|x2|Perfuração|natural|'],
+  'poder-presas-primordiais': ['Mordida|1d6|x2|Perfuração|natural|'],
+  'poder-dentes-afiados': ['Mordida|1d4|x2|Corte|natural|'],
+  'poder-membros-extras': ['Patas insetoides (2)|1d4|x2|Corte|natural|'],
+  'poder-druida-forma-selvagem': [
+    ...naturalForma('formaAgil', 'forma ágil, 2', ['1d6', '1d8', '1d10']),
+    ...naturalForma('formaFeroz', 'forma feroz', ['1d8', '2d6', '4d6']),
+    ...naturalForma('formaResistente', 'forma resistente', ['1d6', '1d8', '2d6']),
+    ...naturalForma('formaSorrateira', 'forma sorrateira', ['1d4']),
+    ...naturalForma('formaVeloz', 'forma veloz', ['1d6']),
+  ],
 };

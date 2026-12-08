@@ -141,6 +141,8 @@ export interface SheetSpell {
   uid?: string;
   /** Aprimoramentos com custo extra lidos do texto da magia ("+1 PM: …"). */
   enhancements?: { cost: number; text: string }[];
+  /** CD para resistir à magia (quando ela pede teste de resistência). */
+  dc?: number;
 }
 
 export interface SheetIssue extends ValidationIssue {
@@ -176,6 +178,7 @@ export interface ComputedSheet {
   resistances?: SheetResistance[];
   /** Classes de dificuldade dos efeitos do personagem. */
   dcs?: SheetDcs;
+  strikes?: SheetStrike[];
 }
 
 export interface SheetResistance {
@@ -190,6 +193,20 @@ export interface SheetDcs {
   attributes: { id: string; abbr: string; value: number }[];
   /** CD das magias de cada classe conjuradora (pelo atributo-chave). */
   spells: { classUid: string; className: string; attribute: string; value: number; options: string[] }[];
+  /** CD dos venenos aplicados pelo personagem (atributo-chave Int). */
+  poison?: number;
+}
+
+/** Ataque montado pelo jogador (ex.: Golpe Pessoal): efeitos com custo, aplicados num ataque. */
+export interface SheetStrike {
+  abilityId: string;
+  name: string;
+  /** Linha de ataque usada como base (id em `attacks`). */
+  itemId?: string;
+  effects: { key: string; label: string; cost: number; max: number; value: number; text: string }[];
+  /** Custo total em PM (mínimo 1). */
+  cost: number;
+  attack?: SheetAttack;
 }
 
 export interface SheetSituation {
