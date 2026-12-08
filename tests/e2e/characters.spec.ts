@@ -54,9 +54,11 @@ test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano 
   // Subir de nível com escolha de poder da progressão.
   await page.getByRole('button', { name: 'Subir de nível' }).click();
   const lv = page.getByRole('dialog');
-  await lv.getByLabel('Poder de guardião').selectOption({ label: 'Base Teste' });
+  await lv.getByLabel('Poder de guardião').selectOption({ label: 'Aumento Teste' });
+  await lv.getByLabel('Atributo aumentado').selectOption({ label: 'Força' });
   await lv.getByRole('button', { name: 'Subir de nível' }).click();
-  await expect(page.getByText('Base Teste').first()).toBeVisible();
+  await expect(page.getByText('Aumento Teste (FOR)').first()).toBeVisible();
+  await expect(page.getByTitle('Rolar Força')).toContainText('+4');
 
   // Lista de personagens.
   await page.goto('./#/personagens');

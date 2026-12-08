@@ -323,6 +323,8 @@ function computeT20Sheet(
     classe: { pvIniciais, pvSubsequentes, pmTotal },
     raca: { deslocamento: Number(raceFields.deslocamento) || 0, variante: c.raceVariant ?? 0 },
     equipamento: { armadura, escudo, armaduraPesada, penalidade },
+    // Níveis em cada classe, pela id da classe no pacote (ex.: niveis.arcanista).
+    niveis: Object.fromEntries(c.classes.map((cl) => [cl.uid.slice(cl.uid.indexOf(':') + 1), cl.levels])),
     // Quantidade de poderes por categoria do pacote (ex.: poderes da Tormenta escalam com isso).
     poderes: {
       tormenta:

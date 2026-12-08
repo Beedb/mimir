@@ -19,7 +19,7 @@ import {
 } from '@/core/characters/repository';
 import { layoutFor, normalizeLayout } from '@/core/characters/layout';
 import { listHistory, undo } from '@/core/history/history';
-import { fixedRoller, rollFormula } from '@/core/rules-engine';
+import { fixedRoller, rollFormula, validateExpression } from '@/core/rules-engine';
 import { tormenta20 } from '@/systems/tormenta20/adapter';
 import { parseEnhancements, parseRaceBonuses, unmetPrerequisites } from '@/systems/tormenta20/character';
 import type { CharacterRecord } from '@/core/characters/types';
@@ -266,11 +266,13 @@ describe('efeitos de poderes (dados fictícios)', () => {
     // @ts-expect-error módulo .mjs de script, sem tipos
     const { EFEITOS } = await import('../../scripts/lib/t20-efeitos.mjs');
     const skills = new Set(['acrobacia', 'adestramento', 'atletismo', 'atuacao', 'cavalgar', 'conhecimento', 'cura', 'diplomacia', 'enganacao', 'fortitude', 'furtividade', 'guerra', 'iniciativa', 'intimidacao', 'intuicao', 'investigacao', 'jogatina', 'ladinagem', 'luta', 'misticismo', 'nobreza', 'oficio', 'percepcao', 'pilotagem', 'pontaria', 'reflexos', 'religiao', 'sobrevivencia', 'vontade']);
-    const derived = new Set(tormenta20.derivedKeys.map((k) => k.key));
-    for (const mods of Object.values(EFEITOS) as { target: string; value: string }[][]) {
+    const derived = new Set([...tormenta20.derivedKeys.map((k) => k.key), 'dano', 'ataque']);
+    for (const mods of Object.values(EFEITOS) as { target: string; value: string; condition?: string }[][]) {
       for (const m of mods) {
         const ok = m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target);
         expect(ok, m.target).toBe(true);
+        expect(validateExpression(m.value), m.value).toBeNull();
+        if (m.condition) expect(validateExpression(m.condition)).toBeNull();
       }
     }
   });

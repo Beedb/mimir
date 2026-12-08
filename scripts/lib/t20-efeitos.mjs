@@ -43,6 +43,26 @@ export const EFEITOS = {
   goblin: pericias(['fortitude'], 2), // +2 em Fortitude
   hynne: pericias(['enganacao'], 2), // +2 em Enganação
   minotauro: [add('defesa', 1)], // +1 na Defesa
+  // ---- Poderes de classe (só os permanentes ou com condição que a ficha avalia)
+  'poder-arcanista-poder-magico': [add('pmMax', 'niveis.arcanista')], // +1 PM por nível de arcanista
+  'poder-barbaro-furia-da-savana': [add('deslocamento', 3)], // deslocamento aumenta em +3m
+  'poder-barbaro-pele-de-ferro': [add('defesa', 4, 'not(equipamento.armaduraPesada)')], // +4 na Defesa sem armadura pesada
+  'poder-barbaro-pele-de-aco': [add('defesa', 4, 'not(equipamento.armaduraPesada)')], // o bônus de Pele de Ferro aumenta para +8
+  'poder-barbaro-totem-espiritual': [add('pmMax', 'atributos.sab')], // soma Sabedoria nos PM
+  'poder-bucaneiro-pernas-do-mar': pericias(['acrobacia', 'atletismo'], 2), // +2 em Acrobacia e Atletismo
+  'poder-bucaneiro-presenca-paralisante': [add('pericias.iniciativa', 'atributos.car')], // soma Carisma em Iniciativa
+  'poder-cacador-elo-com-a-natureza': [add('pmMax', 'atributos.sab')], // soma Sabedoria nos PM
+  'poder-cavaleiro-escudeiro': [add('dano', 1), add('defesa', 1, 'equipamento.armadura > 0')], // armas +1 de dano; armadura +1 na Defesa
+  'poder-cavaleiro-pajem': pericias(['diplomacia'], 2), // +2 em Diplomacia
+  'poder-druida-forca-dos-penhascos': pericias(['fortitude'], 2),
+  'poder-druida-liberdade-da-pradaria': pericias(['reflexos'], 2),
+  'poder-druida-tranquilidade-dos-lagos': pericias(['vontade'], 2),
+  'poder-ladino-gatuno': pericias(['atletismo'], 2),
+  'poder-ladino-mente-criminosa': pericias(['ladinagem', 'furtividade'], 'atributos.int'), // soma Inteligência em Ladinagem e Furtividade
+  'poder-ladino-sombra': pericias(['furtividade'], 2),
+  'poder-lutador-bracos-calejados': [add('defesa', 'min(atributos.for, nivel)', 'equipamento.armadura == 0')], // sem armadura, soma Força na Defesa (limitado pelo nível)
+  'poder-lutador-sarado': [add('pvMax', 'atributos.for'), add('pericias.fortitude', 'atributos.for')], // soma Força nos PV e em Fortitude
+  'poder-nobre-voz-poderosa': pericias(['diplomacia', 'intimidacao'], 2),
   // Suraggel: variante escolhida na criação (0 = Aggelus, 1 = Sulfure, na ordem do texto de atributos).
   suraggel: [
     ...pericias(['diplomacia', 'intuicao'], 2, 'raca.variante == 0'), // Luz Sagrada (Aggelus): +2 em Diplomacia e Intuição
@@ -61,6 +81,15 @@ export const EFEITOS = {
  * Escolhas de raça gravadas como campos: Lefou (Deformidade) — "+2 em duas perícias a sua escolha.
  * Cada um desses bônus conta como um poder da Tormenta".
  */
+/**
+ * Poderes com escolha feita ao recebê-los (o diálogo de subir de nível pergunta):
+ * "Aumento de Atributo" (+1 em um atributo) e "+2 em Diplomacia ou Nobreza" (Etiqueta).
+ */
+export const ESCOLHAS_PODER = {
+  'poder-cavaleiro-etiqueta': { escolhaPericias: ['diplomacia', 'nobreza'], bonusEscolhaPericia: 2 },
+};
+export const AUMENTO_ATRIBUTO = /-aumento-de-atributo$/; // "Você recebe +1 em um atributo."
+
 export const ESCOLHAS_RACA = {
   lefou: { periciasEscolha: 2, bonusPericiasEscolha: 2, fontePericiasEscolha: 'Deformidade', escolhaContaComoTormenta: true },
 };

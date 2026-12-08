@@ -202,6 +202,9 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
   const xpShort = c.progression === 'xp' && sheet.levelByXp !== null && sheet.levelByXp < nextLevel;
   const newStep = entry?.data.mechanics?.progression?.find((p) => p.level === (existing?.levels ?? 0) + 1);
   const [picks, setPicks] = useState<Record<string, string>>({});
+  /** Escolha extra do poder escolhido: atributo (Aumento de Atributo) ou perícia (ex.: "Diplomacia ou Nobreza"). */
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  const pickedFields = (key: string) => rules.contents.find((x) => x.uid === picks[key])?.data.mechanics?.fields ?? {};
   const optionsFor = (from: { category?: string; type?: string; entries?: string[] }) =>
     rules.contents.filter(
       (rc) =>
@@ -227,15 +230,29 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
     }
     // Escolhas do nível (ex.: "Poder de guerreiro"): um assunto do pacote ou um nome livre.
     const abilities = [...c.abilities];
+    const attributeBonuses = { ...c.attributeBonuses };
+    const modifiers = [...c.modifiers];
     for (const ch of newStep?.choices ?? []) {
       for (let i = 0; i < ch.count; i++) {
-        const v = picks[`${ch.id}:${i}`]?.trim();
+        const key = `${ch.id}:${i}`;
+        const v = picks[key]?.trim();
         if (!v) continue;
         const rc = rules.contents.find((x) => x.uid === v);
-        abilities.push({ id: createId(), uid: rc?.uid, name: rc?.title ?? v, source: ch.label, level: nextLevel });
+        const f = rc?.data.mechanics?.fields ?? {};
+        const x = extra[key];
+        let name = rc?.title ?? v;
+        if (x && Number(f.aumentoAtributo)) {
+          attributeBonuses[x] = (attributeBonuses[x] ?? 0) + Number(f.aumentoAtributo);
+          name = `${name} (${adapter.attributes.find((a) => a.id === x)?.abbr ?? x})`;
+        }
+        if (x && Array.isArray(f.escolhaPericias)) {
+          modifiers.push({ id: createId(), target: `pericias.${x}`, op: 'add', value: String(Number(f.bonusEscolhaPericia) || 0), source: rc!.title });
+          name = `${name} (${rules.contents.find((s2) => s2.type === 'pericia' && s2.entryId === x)?.title ?? x})`;
+        }
+        abilities.push({ id: createId(), uid: rc?.uid, name, source: ch.label, level: nextLevel });
       }
     }
-    await update({ classes: classesNext, level: nextLevel, resources, abilities }, `Subiu para o nível ${nextLevel} (${name} ${(existing?.levels ?? 0) + 1})`);
+    await update({ classes: classesNext, level: nextLevel, resources, abilities, attributeBonuses, modifiers }, `Subiu para o nível ${nextLevel} (${name} ${(existing?.levels ?? 0) + 1})`);
     notify.success(`Nível ${nextLevel}!`, 'PV, PM e perícias foram recalculados. Ajuste PV/PM atuais e escolha novos poderes se for o caso.');
     onClose();
   };
@@ -318,6 +335,26 @@ export function LevelUpDialog({ open, onClose, c, rules, sheet, adapter, update 
                 <option value="__livre">Outro (escrever o nome)…</option>
               </Select>
               {v && !isUid && <TextInput aria-label={`Nome: ${ch.label}`} value={v.trim()} onChange={(e) => setPicks({ ...picks, [key]: e.target.value || ' ' })} />}
+              {isUid && Number(pickedFields(key).aumentoAtributo) > 0 && (
+                <Select aria-label="Atributo aumentado" value={extra[key] ?? ''} onChange={(e) => setExtra({ ...extra, [key]: e.target.value })}>
+                  <option value="">— atributo (+{Number(pickedFields(key).aumentoAtributo)}) —</option>
+                  {adapter.attributes.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {isUid && Array.isArray(pickedFields(key).escolhaPericias) && (
+                <Select aria-label="Perícia bonificada" value={extra[key] ?? ''} onChange={(e) => setExtra({ ...extra, [key]: e.target.value })}>
+                  <option value="">— perícia —</option>
+                  {(pickedFields(key).escolhaPericias as string[]).map((id) => (
+                    <option key={id} value={id}>
+                      {rules.contents.find((s2) => s2.type === 'pericia' && s2.entryId === id)?.title ?? id}
+                    </option>
+                  ))}
+                </Select>
+              )}
             </Field>
           );
         }),

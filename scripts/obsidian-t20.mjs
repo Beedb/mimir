@@ -10,7 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename, extname } from 'node:path';
-import { EFEITOS, ESCOLHAS_RACA } from './lib/t20-efeitos.mjs';
+import { AUMENTO_ATRIBUTO, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA } from './lib/t20-efeitos.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -1102,6 +1102,10 @@ for (const e of entries) {
   e.mechanics = { ...(e.mechanics ?? {}), modifiers: mods.map((m) => ({ ...m, source: e.title })) };
   efeitosAplicados++;
 }
+for (const e of entries) {
+  const extra = { ...(ESCOLHAS_PODER[e.id] ?? {}), ...(AUMENTO_ATRIBUTO.test(e.id) ? { aumentoAtributo: 1 } : {}) };
+  if (Object.keys(extra).length) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ...extra } };
+}
 for (const [id, f] of Object.entries(ESCOLHAS_RACA)) {
   const e = entries.find((x) => x.id === id);
   if (e) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ...f } };
@@ -1139,7 +1143,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.7.0',
+  version: '1.8.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques e custo de magias) e as tabelas do livro.',

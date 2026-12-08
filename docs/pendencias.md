@@ -39,10 +39,12 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
 - Efeitos de poderes do T20: poderes, raças e poderes de origem com bônus permanentes têm modificadores
   transcritos em `scripts/lib/t20-efeitos.mjs`; o Golem recebe a penalidade de armadura –2 nas perícias que a
   sofrem; o Suraggel aplica os bônus da variante escolhida; o Lefou escolhe as duas perícias no criador (contam
-  como poderes da Tormenta). Bônus situacionais seguem só no texto. Poderes de classe viraram assuntos
-  (`poderes-classe`), mas os efeitos deles ainda não foram transcritos.
+  como poderes da Tormenta). Poderes de classe com bônus permanentes também estão na tabela; "Aumento
+  de Atributo" e "Etiqueta" pedem a escolha ao subir de nível. Ficam só no texto: bônus situacionais (contra
+  certos alvos, durante fúria/postura/inspiração, até o fim da cena), bônus de uma arma específica
+  (Especialização em Arma, Arqueiro, Esgrimista) e CDs de magias/habilidades, que a ficha não calcula.
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
-  nível. "Aumento de Atributo" ainda exige ajustar o atributo à mão. Pré-requisitos fora dos formatos legíveis não são verificados.
+  nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas
   (o criador só anota o nome); avanços de nível entram à mão (modificadores em Ajustes); sem armadura equipada
   os limiares mostram só o nível (a regra para personagem sem armadura não está no pacote). Os rótulos dos campos ("Patamar", "Pontos de fadiga", "Limiares de dano"…) devem ser

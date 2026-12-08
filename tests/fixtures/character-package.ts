@@ -135,6 +135,7 @@ export function characterTestPackage(): PackageInput {
         sections: [],
         mechanics: { modifiers: [{ target: 'defesa', op: 'add', value: '1 + floor((poderes.tormenta - 1) / 2)' }, { target: 'pericias.briga', op: 'add', value: '2', condition: 'equipamento.armaduraPesada' }] },
       },
+      { id: 'aumento-teste', type: 'poder', title: 'Aumento Teste', category: 'magia', sections: [], mechanics: { fields: { aumentoAtributo: 1 } } },
       { id: 'espinho-teste', type: 'poder', title: 'Espinho Teste', category: 'poderes-tormenta', sections: [] },
       { id: 'olho-teste', type: 'poder', title: 'Olho Teste', category: 'poderes-tormenta', sections: [] },
     ],
