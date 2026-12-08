@@ -280,6 +280,7 @@ describe('efeitos de poderes (dados fictícios)', () => {
           /^dano\.d\d+$/.test(m.target) ||
           ['dano.passo', 'dano.dados', 'critico.margem', 'critico.multiplicador', 'cdMagia', 'cdVeneno'].includes(m.target) ||
           /^cdMagia\.[a-z]+$/.test(m.target) ||
+          /^custoMagia(\.[a-z]+)?$/.test(m.target) ||
           /^atributos\.(for|des|con|int|sab|car)$/.test(m.target) ||
           /^resistencias\.[a-zA-Z]+$/.test(m.target) || (m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target));
         expect(ok, m.target).toBe(true);
@@ -445,6 +446,25 @@ describe('desarmado, armas naturais, formas, Golpe Pessoal e CDs (dados fictíci
     expect(st.cost).toBe(3);
     expect(st.attack).toMatchObject({ name: 'Golpe Pessoal Teste (Lança Teste)', damage: '2d8+3', critical: '16/x3' });
     expect(row(sheet, 'Lança Teste')).toMatchObject({ damage: '1d8+3', critical: 'x3' });
+  });
+
+  it('PM do atributo-chave escolhido (chave.<classe>)', () => {
+    const cls = findContent(rules, 'teste-fichas:guardiao')!;
+    const base = { abilities: [ref('mana-chave-teste')], baseAttributes: { for: 2, des: 1, con: 2, int: 0, sab: 3, car: 0 } };
+    const pm = (patch: Partial<CharacterRecord>) => support.computeSheet(build({ ...base, ...patch }), rules).derived.values.pmMax;
+    expect(pm({})).toBe(5); // 2 PM da classe + Sab 3
+    expect(pm({ keyAttributes: { [cls.uid]: 'car' } })).toBe(1); // Car –1
+  });
+
+  it('custo de magia: reduções não somam, metade arredonda para baixo, mínimo 1 PM', () => {
+    const faisca = findContent(rules, 'teste-fichas:faisca-teste')!;
+    const cost = (abilities: string[], modifiers: CharacterRecord['modifiers'] = []) =>
+      support.computeSheet(build({ abilities: abilities.map(ref), modifiers, spells: [{ id: 's', uid: faisca.uid, name: faisca.title }] }), rules).spells[0]!.cost;
+    expect(cost([])).toBe(4);
+    expect(cost(['poupar-teste', 'poupar-mais-teste'])).toBe(2); // vale só a maior redução
+    expect(cost(['poupar-teste', 'metade-teste'])).toBe(1); // (4 – 1) / 2 = 1,5 → 1
+    expect(cost([], [{ id: 'm', target: 'custoMagia.evocacao', op: 'add', value: '-9', source: 'Teste' }])).toBe(1);
+    expect(cost([], [{ id: 'm', target: 'custoMagia.ilusao', op: 'add', value: '-2', source: 'Teste' }])).toBe(4);
   });
 
   it('CD dos venenos e CD por escola de magia', () => {

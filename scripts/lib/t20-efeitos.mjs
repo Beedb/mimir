@@ -71,7 +71,12 @@ export const EFEITOS = {
   'poder-lutador-sarado': [add('pvMax', 'atributos.for'), add('pericias.fortitude', 'atributos.for')], // soma Força nos PV e em Fortitude
   'poder-nobre-voz-poderosa': pericias(['diplomacia', 'intimidacao'], 2),
   // ---- Habilidades de classe permanentes (1º nível)
-  bucaneiro: [add('defesa', 'min(atributos.car, nivel)', 'not(equipamento.armaduraPesada)')], // Insolência: soma Carisma na Defesa (limitado pelo nível), não com armadura pesada
+  bucaneiro: [
+    add('defesa', 'min(atributos.car, nivel)', 'not(equipamento.armaduraPesada)'), // Insolência: soma Carisma na Defesa (limitado pelo nível), não com armadura pesada
+    // Esquiva Sagaz (3º): +1 na Defesa e em Reflexos, +1 a cada quatro níveis; não de armadura pesada.
+    add('defesa', '1 + floor((niveis.bucaneiro - 3) / 4)', 'niveis.bucaneiro >= 3 and not(equipamento.armaduraPesada)'),
+    add('pericias.reflexos', '1 + floor((niveis.bucaneiro - 3) / 4)', 'niveis.bucaneiro >= 3 and not(equipamento.armaduraPesada)'),
+  ],
   cacador: pericias(['sobrevivencia'], 2), // Rastreador: +2 em Sobrevivência
   'poder-guerreiro-arqueiro': [add('dano', 'min(atributos.sab, nivel)', 'arma.distancia')], // arma à distância: soma Sabedoria no dano (limitado pelo nível)
   'poder-cacador-arqueiro': [add('dano', 'min(atributos.sab, nivel)', 'arma.distancia')],
@@ -128,6 +133,33 @@ export const EFEITOS = {
   ],
   'poder-arcanista-fortalecimento-arcano': [add('cdMagia', 'if(niveis.arcanista >= 13, 2, 1)')], // CD +1; +2 se lança magias de 4º círculo (13º nível)
   // Golem: montado no script a partir das perícias com penalidade de armadura.
+  // ---- Habilidades fixas de classe
+  // Magias: "você soma seu atributo-chave no seu total de PM" (arcanista: o atributo do Caminho).
+  // Alta Arcana (20º): custo das magias arcanas reduzido à metade.
+  arcanista: [add('pmMax', 'chave.arcanista'), add('custoMagia.metade', 1, 'niveis.arcanista >= 20')],
+  // Artista Completo (20º): sob efeito da Inspiração, custo das habilidades de bardo (incluindo magias) à metade.
+  bardo: [add('pmMax', 'atributos.car'), add('custoMagia.metade', 1, 'niveis.bardo >= 20 and situacao.inspiracao > 0')],
+  clerigo: [add('pmMax', 'atributos.sab')],
+  // Força da Natureza (20º): magias custam –2 PM e CD +2; dobram (–4 PM, +4) em terrenos naturais.
+  druida: [
+    add('pmMax', 'atributos.sab'),
+    add('cdMagia', 'if(situacao.terrenoNatural > 0, 4, 2)', 'niveis.druida >= 20'),
+    add('custoMagia', 'if(situacao.terrenoNatural > 0, -4, -2)', 'niveis.druida >= 20'),
+  ],
+  // Abençoado: "soma seu Carisma no seu total de pontos de mana no 1º nível".
+  paladino: [add('pmMax', 'atributos.car')],
+  // Instinto Selvagem (3º): +1 em dano, Percepção e Reflexos; +1 a cada seis níveis.
+  // Redução de Dano (5º): RD 2, +2 a cada três níveis, até RD 10.
+  barbaro: [
+    add('dano', '1 + floor((niveis.barbaro - 3) / 6)', 'niveis.barbaro >= 3'),
+    ...pericias(['percepcao', 'reflexos'], '1 + floor((niveis.barbaro - 3) / 6)', 'niveis.barbaro >= 3'),
+    add('resistencias.rd', 'min(10, 2 + 2 * floor((niveis.barbaro - 5) / 3))', 'niveis.barbaro >= 5'),
+  ],
+  // Autoconfiança: Carisma em vez de Destreza na Defesa (sem atributo com armadura pesada).
+  nobre: [add('defesa', 'max(0, atributos.car - atributos.des)', 'not(equipamento.armaduraPesada)')],
+  // Especialização em Armadura: redução de dano 5 usando armadura pesada.
+  'poder-cavaleiro-especializacao-em-armadura': [add('resistencias.rd', 5, 'equipamento.armaduraPesada')],
+  'poder-guerreiro-especializacao-em-armadura': [add('resistencias.rd', 5, 'equipamento.armaduraPesada')],
   // ---- Poderes de origem (só os bônus sem condição)
   'poder-origem-atletico-e-esforcado': pericias(['atletismo', 'fortitude'], 2), // +2 em testes de Atletismo e Fortitude
   'poder-origem-dom-artistico': pericias(['atuacao'], 2), // +2 em testes de Atuação
@@ -151,6 +183,13 @@ export const ESCOLHAS_PODER = {
     escolhaOpcoes: ['abjuracao|Abjuração', 'adivinhacao|Adivinhação', 'convocacao|Convocação', 'encantamento|Encantamento', 'evocacao|Evocação', 'ilusao|Ilusão', 'necromancia|Necromancia', 'transmutacao|Transmutação'],
     escolhaAlvo: 'cdMagia.{}',
     escolhaValor: '2',
+    escolhaRotulo: 'Escola',
+  },
+  // Mestre em Escola: "Escolha uma escola de magia. O custo para lançar magias dessa escola diminui em –1 PM."
+  'poder-arcanista-mestre-em-escola': {
+    escolhaOpcoes: ['abjuracao|Abjuração', 'adivinhacao|Adivinhação', 'convocacao|Convocação', 'encantamento|Encantamento', 'evocacao|Evocação', 'ilusao|Ilusão', 'necromancia|Necromancia', 'transmutacao|Transmutação'],
+    escolhaAlvo: 'custoMagia.{}',
+    escolhaValor: '-1',
     escolhaRotulo: 'Escola',
   },
 };
@@ -187,26 +226,53 @@ const DUAS = 'duasArmas|Duas armas (agredir)';
 export const SITUACOES = {
   // ---- Habilidades de classe
   // Fúria: +2 em ataque e dano corpo a corpo; a cada cinco níveis, +1 PM para +1.
-  barbaro: sit(['furia|Fúria|floor(niveis.barbaro / 5) + 1|1'], [add('ataque', '1 + situacao.furia', melee('furia')), add('dano', '1 + situacao.furia', melee('furia'))]),
+  // Fúria Titânica (20º): o bônus da Fúria é dobrado.
+  barbaro: sit(['furia|Fúria|floor(niveis.barbaro / 5) + 1|1'], [
+    add('ataque', 'if(niveis.barbaro >= 20, 2, 1) * (1 + situacao.furia)', melee('furia')),
+    add('dano', 'if(niveis.barbaro >= 20, 2, 1) * (1 + situacao.furia)', melee('furia')),
+  ]),
   // Inspiração: +1 em testes de perícia; a cada quatro níveis, +2 PM para +1.
   bardo: sit(['inspiracao|Inspiração|floor(niveis.bardo / 4) + 1|1'], [add('pericias.*', 'situacao.inspiracao', on('inspiracao'))]),
   // Marca da Presa: +1d4 no dano; com PM extras, segue a tabela (1d8, 1d12, 2d8, 2d10).
   // Mestre Caçador (20º nível): pode pagar 5 PM para +2 na margem de ameaça contra a criatura marcada.
-  cacador: sit(['marca|Marca da Presa|floor(niveis.cacador / 4) + 1|1', 'mestreCacador|Mestre Caçador (5 PM)|1|20'], [
+  // Explorador (3º): no terreno escolhido, soma Sabedoria (mínimo +1) na Defesa e em Acrobacia, Atletismo, Furtividade,
+  // Percepção e Sobrevivência; a cada quatro níveis pode aumentar o bônus de um terreno em +2 (a intensidade conta isso).
+  cacador: sit(['marca|Marca da Presa|floor(niveis.cacador / 4) + 1|1', 'mestreCacador|Mestre Caçador (5 PM)|1|20', 'explorador|Explorador (terreno escolhido)|1 + floor((niveis.cacador - 3) / 4)|3'], [
     ...marcaDados(on('marca')),
+    add('defesa', 'max(1, atributos.sab) + 2 * (situacao.explorador - 1)', on('explorador')),
+    ...pericias(['acrobacia', 'atletismo', 'furtividade', 'percepcao', 'sobrevivencia'], 'max(1, atributos.sab) + 2 * (situacao.explorador - 1)', on('explorador')),
     add('critico.margem', 2, 'situacao.mestreCacador > 0 and situacao.marca > 0'),
   ]),
   // Ataque Furtivo: 1d6 extra; +1d6 a cada dois níveis.
   ladino: sit(['furtivo|Ataque furtivo|1|1'], [add('dano.d6', 'floor((niveis.ladino + 1) / 2)', on('furtivo'))]),
   // Golpe Divino: soma Carisma no ataque e +1d8 no dano corpo a corpo; a cada quatro níveis, +1 PM para +1d8.
-  paladino: sit(['golpeDivino|Golpe Divino|floor(niveis.paladino / 4) + 1|1'], [add('ataque', 'atributos.car', melee('golpeDivino')), add('dano.d8', 'situacao.golpeDivino', melee('golpeDivino'))]),
+  // Aura Sagrada (3º): soma Carisma nos testes de resistência. Égide Sagrada (Bênção da Justiça, 5º): Carisma na Defesa.
+  // Vingador Sagrado (20º): redução de dano 20 e o Golpe Divino causa mais dois dados de dano.
+  paladino: sit(['golpeDivino|Golpe Divino|floor(niveis.paladino / 4) + 1|1', 'auraSagrada|Aura Sagrada|1|3', 'egide|Égide Sagrada|1|5', 'vingador|Vingador Sagrado|1|20'], [
+    add('ataque', 'atributos.car', melee('golpeDivino')),
+    add('dano.d8', 'situacao.golpeDivino + if(situacao.vingador > 0, 2, 0)', melee('golpeDivino')),
+    ...pericias(RES, 'atributos.car', on('auraSagrada')),
+    add('defesa', 'atributos.car', on('egide')),
+    add('resistencias.rd', 20, on('vingador')),
+  ]),
   // Ataque Especial: +4 no ataque ou no dano; a cada quatro níveis, +1 PM para +4.
   guerreiro: sit(['especialAtaque|Ataque Especial (ataque)|floor(niveis.guerreiro / 4) + 1|1', 'especialDano|Ataque Especial (dano)|floor(niveis.guerreiro / 4) + 1|1'], [
     add('ataque', '4 * situacao.especialAtaque', on('especialAtaque')),
     add('dano', '4 * situacao.especialDano', on('especialDano')),
   ]),
   // Baluarte: +2 na Defesa e nos testes de resistência; a cada quatro níveis, +1 PM para +2.
-  cavaleiro: sit(['baluarte|Baluarte|floor(niveis.cavaleiro / 4) + 1|1'], [add('defesa', '2 * situacao.baluarte', on('baluarte')), ...pericias(RES, '2 * situacao.baluarte', on('baluarte'))]),
+  // Duelo (2º): +2 em ataque e dano contra o oponente escolhido; a cada cinco níveis, +1 PM para +1.
+  // Caminho do Cavaleiro (5º): Bastião (RD 5 de armadura pesada) ou Montaria (+5 em Adestramento e Cavalgar com o cavalo).
+  cavaleiro: sit(['baluarte|Baluarte|floor(niveis.cavaleiro / 4) + 1|1', 'duelo|Duelo (oponente escolhido)|floor(niveis.cavaleiro / 5) + 1|2', 'bastiao|Caminho: Bastião|1|5', 'montaria|Caminho: Montaria (com o cavalo)|1|5'], [
+    add('defesa', '2 * situacao.baluarte', on('baluarte')),
+    ...pericias(RES, '2 * situacao.baluarte', on('baluarte')),
+    add('ataque', '1 + situacao.duelo', on('duelo')),
+    add('dano', '1 + situacao.duelo', on('duelo')),
+    add('resistencias.rd', 5, 'situacao.bastiao > 0 and equipamento.armaduraPesada'),
+    ...pericias(['adestramento', 'cavalgar'], 5, on('montaria')),
+  ]),
+  // Força da Natureza (20º): os bônus dobram em terrenos naturais (efeito na entrada da classe).
+  druida: sit(['terrenoNatural|Em terreno natural|1|20'], []),
   // Orgulho: para cada PM gasto (limitado pelo Carisma), +2 no teste de perícia.
   nobre: sit(['orgulho|Orgulho (PM)|max(1, atributos.car)|1'], [add('pericias.*', '2 * situacao.orgulho', on('orgulho'))]),
   // Engenhosidade: soma Inteligência no teste de perícia (não em ataques) — montado no script sem Luta e Pontaria.

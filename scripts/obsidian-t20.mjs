@@ -1141,9 +1141,18 @@ for (const [id, ataques] of Object.entries(ATAQUES)) {
 // Engenhosidade (inventor): "pode gastar 2 PM para somar a sua Inteligência no teste. Não em testes de ataque."
 {
   const nonAttack = entries.filter((e) => e.type === 'pericia' && !['luta', 'pontaria'].includes(e.id)).map((e) => e.id);
+  // Encontrar Fraqueza (7º): "Se ele estiver de armadura ou for um construto, você recebe +2 em seus testes de ataque contra ele."
   SITUACOES.inventor = {
-    situacoes: ['engenhosidade|Engenhosidade|1|1'],
-    modifiers: nonAttack.map((id) => ({ target: `pericias.${id}`, op: 'add', value: 'atributos.int', condition: 'situacao.engenhosidade > 0' })),
+    situacoes: ['engenhosidade|Engenhosidade|1|1', 'encontrarFraqueza|Encontrar Fraqueza (alvo de armadura ou construto)|1|7'],
+    modifiers: [
+      ...nonAttack.map((id) => ({ target: `pericias.${id}`, op: 'add', value: 'atributos.int', condition: 'situacao.engenhosidade > 0' })),
+      { target: 'ataque', op: 'add', value: '2', condition: 'situacao.encontrarFraqueza > 0' },
+    ],
+  };
+  // Audácia (bucaneiro): "pode gastar 2 PM para somar seu Carisma no teste. Você não pode usar esta habilidade em testes de ataque."
+  SITUACOES.bucaneiro = {
+    situacoes: ['audacia|Audácia|1|1'],
+    modifiers: nonAttack.map((id) => ({ target: `pericias.${id}`, op: 'add', value: 'atributos.car', condition: 'situacao.audacia > 0' })),
   };
 }
 let situacoesAplicadas = 0;
@@ -1201,7 +1210,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.11.0',
+  version: '1.12.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques, CD e custo de magias) e as tabelas do livro.',

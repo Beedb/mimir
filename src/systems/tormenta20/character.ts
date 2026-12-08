@@ -372,6 +372,21 @@ function computeT20Sheet(
     atributos[a.id] = a.total;
   }
 
+  // Atributo-chave de cada classe (o escolhido na ficha, se for uma das opções da classe) e o valor dele: chave.<classe>.
+  const keyAttributeOf = (classUid: string): { attr: string; options: string[] } | undefined => {
+    const options = list(fieldsOf(findContent(rules, classUid)?.data).atributoChave)
+      .map((n) => attributeIdFromName(attrs, n))
+      .filter((x): x is string => !!x);
+    if (!options.length) return undefined;
+    const chosen = c.keyAttributes?.[classUid];
+    return { attr: chosen && options.includes(chosen) ? chosen : options[0]!, options: [...new Set(options)] };
+  };
+  const chave = Object.fromEntries(
+    c.classes.flatMap((cl) => {
+      const k = keyAttributeOf(cl.uid);
+      return k ? [[cl.uid.slice(cl.uid.indexOf(':') + 1), atributos[k.attr] ?? 0]] : [];
+    }),
+  );
 
   // Classes: PV/PM por nível e características da progressão.
   const baseCtx: EvalContext = { nivel: level, atributos };
@@ -413,6 +428,8 @@ function computeT20Sheet(
     equipamento: { armadura, escudo, armaduraPesada, penalidade },
     // Níveis em cada classe, pela id da classe no pacote (ex.: niveis.arcanista).
     niveis,
+    // Valor do atributo-chave de cada classe que lança magias (ex.: chave.arcanista).
+    chave,
     // Quantidade de poderes por categoria do pacote (ex.: poderes da Tormenta escalam com isso).
     // Poderes possuídos, pela id do assunto com "_" no lugar de "-" (ex.: possui.poder_estilo_de_duas_armas).
     possui,
@@ -427,7 +444,7 @@ function computeT20Sheet(
 
   const globalFormulas = Object.fromEntries(Object.entries(formulas).filter(([k]) => !PER_ITEM.has(k)));
   // Alvos avaliados fora do cálculo global: por arma (ataque, dano, crítico), resistências e CD de magias.
-  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t === 'cdVeneno' || t.startsWith('atributos.');
+  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t.startsWith('custoMagia') || t === 'cdVeneno' || t.startsWith('atributos.');
   const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && !isAttackTarget(m.target));
   const globalOverrides = Object.fromEntries(Object.entries(c.overrides).filter(([k]) => !k.startsWith('pericias.')));
   const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides });
@@ -618,26 +635,35 @@ function computeT20Sheet(
     dcs = {
       attributes: attributes.map((a) => ({ id: a.id, abbr: a.abbr, value: dcFor(a.id) })),
       spells: c.classes.flatMap((cl) => {
-        const options = list(fieldsOf(findContent(rules, cl.uid)?.data).atributoChave)
-          .map((n) => attributeIdFromName(attrs, n))
-          .filter((x): x is string => !!x);
-        if (!options.length) return [];
-        const chosen = c.keyAttributes?.[cl.uid];
-        const attr = chosen && options.includes(chosen) ? chosen : options[0]!;
-        return [{ classUid: cl.uid, className: cl.name, attribute: attr, value: dcFor(attr) + spellBonus, options: [...new Set(options)] }];
+        const k = keyAttributeOf(cl.uid);
+        return k ? [{ classUid: cl.uid, className: cl.name, attribute: k.attr, value: dcFor(k.attr) + spellBonus, options: k.options }] : [];
       }),
       ...(hasPoison ? { poison: dcFor('int') + sumFor('cdVeneno', fullCtx) } : {}),
     };
   }
+
+  // Custo das magias: "custoMagia" e "custoMagia.<escola>" (negativos são reduções, que "não são cumulativas": vale a maior);
+  // "custoMagia.metade" reduz à metade depois das reduções (arredondando para baixo). "Uma habilidade nunca pode ter seu
+  // custo reduzido para menos de 1 PM."
+  const spellCost = (base: number, school: string): number => {
+    const values = modifiers
+      .filter((m) => (m.target === 'custoMagia' || (school && m.target === `custoMagia.${school}`)) && m.op === 'add' && applies(m, fullCtx))
+      .map((m) => safeEval(m.value, fullCtx, 'custo de magia'));
+    const raise = values.filter((v) => v > 0).reduce((a, b) => a + b, 0);
+    const cut = Math.min(0, ...values);
+    let cost = base + raise + cut;
+    if (modifiers.some((m) => m.target === 'custoMagia.metade' && m.op === 'add' && applies(m, fullCtx) && safeEval(m.value, fullCtx, 'custo de magia') > 0)) cost = Math.floor(cost / 2);
+    return cost === base ? base : Math.max(1, cost);
+  };
 
   // Magias (a CD aparece nas que pedem teste de resistência; "cdMagia.<escola>" soma na escola).
   const spells: SheetSpell[] = c.spells.map((sp) => {
     const entry = findContent(rules, sp.uid)?.data;
     const ef = fieldsOf(entry);
     const circle = sp.circle ?? circleOf(entry);
-    const cost = formulas.custoMagia && circle !== undefined ? safeEval(formulas.custoMagia, { ...fullCtx, magia: { circulo: circle } }, `custo de ${sp.name}`) : null;
-    const enhancements = parseEnhancements(str(ef.aprimoramentos));
     const school = normalizeSearch(str(ef.escola)).replace(/[^a-z0-9]/g, '');
+    const cost = formulas.custoMagia && circle !== undefined ? spellCost(safeEval(formulas.custoMagia, { ...fullCtx, magia: { circulo: circle } }, `custo de ${sp.name}`), school) : null;
+    const enhancements = parseEnhancements(str(ef.aprimoramentos));
     const dc = dcs?.spells.length && str(ef.resistencia) ? Math.max(...dcs.spells.map((x) => x.value)) + (school ? sumFor(`cdMagia.${school}`, fullCtx) : 0) : undefined;
     return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}), ...(dc !== undefined ? { dc } : {}) };
   });

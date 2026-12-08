@@ -56,10 +56,20 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   alcance ganham linha de arremesso; campos da arma (`arremesso`, `agil`, `funda`…) entram nas condições;
   modificadores de uma arma valem só para ela (Desbalanceada). Golpe Pessoal: efeitos com custo montados na
   ficha (`efeitosGolpe`, contexto `golpe.<efeito>`, mínimo 1 PM). CD dos venenos (Int + `cdVeneno`) e CD por
-  escola (`cdMagia.<escola>`, escolha de Especialista em Escola ao subir de nível). Ficam só no texto: efeitos
-  do Golpe Pessoal sem número (Amplo, Atordoante…), Linhagem Feérica do feiticeiro (sem assunto próprio),
-  deslocamentos especiais das formas (voo, escalada, natação), tamanho em manobras e o –2 por atacar com as
-  duas armas naturais da Forma Ágil.
+  escola (`cdMagia.<escola>`, escolha de Especialista em Escola ao subir de nível). Habilidades fixas de classe
+  (efeitos na entrada da classe, com condição `niveis.<classe> >= N`): PM do atributo-chave (contexto
+  `chave.<classe>`, o atributo escolhido na ficha) para arcanista, bardo, clérigo, druida e paladino; Instinto
+  Selvagem, RD e Fúria Titânica do bárbaro; Esquiva Sagaz e Audácia do bucaneiro; Explorador do caçador
+  (intensidade = aumentos de +2 no terreno); Duelo e Caminho do Cavaleiro (Bastião/Montaria como botões);
+  Especialização em Armadura; Encontrar Fraqueza; Autoconfiança; Aura Sagrada, Égide Sagrada e Vingador
+  Sagrado; Força da Natureza. Custo das magias: `custoMagia` e `custoMagia.<escola>` (reduções não somam, vale a
+  maior; mínimo 1 PM) e `custoMagia.metade` (Alta Arcana, Artista Completo com Inspiração; arredonda para
+  baixo) — Mestre em Escola pergunta a escola ao subir de nível. Ficam só no texto: efeitos do Golpe Pessoal
+  sem número (Amplo, Atordoante…), linhagens do feiticeiro (Dracônica, Feérica, Rubra), Especialista e A Pessoa
+  Certa para o Trabalho do ladino (dependem das perícias escolhidas), Alta Arcana só em magias arcanas (a ficha
+  reduz todas), habilidades sem número fixo (Evasão, Durão, Ataque Extra, Resoluto, Panache, Cura pelas Mãos,
+  Mão da Divindade…), deslocamentos especiais das formas e do Vingador Sagrado (voo, escalada, natação),
+  tamanho em manobras e o –2 por atacar com as duas armas naturais da Forma Ágil.
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas

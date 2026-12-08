@@ -37,7 +37,9 @@ custo de aprimoramentos de magias.
 - **Depois (pacote v1.10.0):** crítico (margem e multiplicador), passos de dano pela Tabela 3-2, CD por
   atributo e das magias (atributo-chave da classe), resistências específicas e Duas Armas/Ambidestria
   calculados na ficha; na v1.11.0, ataques desarmados e armas naturais, formas do druida, Golpe Pessoal,
-  armas adaptáveis/de arremesso e CD de venenos e por escola. Detalhes e o que ficou de fora em `pendencias.md`.
+  armas adaptáveis/de arremesso e CD de venenos e por escola; na v1.12.0, habilidades fixas das classes (PM do
+  atributo-chave, Instinto Selvagem, RD do bárbaro, Esquiva Sagaz, Autoconfiança, Duelo, Explorador, Aura e Égide
+  Sagradas, capacidades de 20º nível) e custo das magias. Detalhes e o que ficou de fora em `pendencias.md`.
 
 ### C. Material para os jogadores
 Exportar uma "visão do jogador" autossuficiente (mapa público, fichas, handouts, resumo de sessões) como
