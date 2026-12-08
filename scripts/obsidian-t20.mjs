@@ -506,7 +506,7 @@ function descriptions(md) {
     let j = i + 1;
     // continuação: linhas seguintes que não começam outro item, título ou tabela
     while (j < lines.length && lines[j].trim() && !/^\s*(?:[*-]\s+)?\*\*[^*]+\.\*\*/.test(lines[j]) && !/^(#|\||>)/.test(lines[j])) body.push(lines[j++].trim());
-    const key = norm(m[1]);
+    const key = norm(m[1].replace(/\\([<>])/g, '$1')); // "\<Ofício\>" no Markdown
     if (!map.has(key)) map.set(key, cleanMd(body.join('\n')));
   }
   return map;
@@ -518,7 +518,7 @@ function tableRows(md, fromRe, untilRe) {
   for (const l of lines) {
     if (fromRe.test(l)) on = true;
     else if (on && untilRe.test(l)) break;
-    if (on && /^\|/.test(l) && !/^\|\s*:?-{3}/.test(l)) rows.push(l.replace(/^\||\|\s*$/g, '').split('|').map((c) => c.trim()));
+    if (on && /^\|/.test(l) && !/^\|\s*:?-{3}/.test(l)) rows.push(l.replace(/^\||\|\s*$/g, '').split('|').map((c) => c.trim().replace(/\\([<>])/g, '$1')));
   }
   return rows;
 }
