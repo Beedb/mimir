@@ -355,8 +355,10 @@ function addEntry(e) {
   }
   usedIds.add(id);
   // Seção acima do limite de texto (imagens embutidas) é dividida em subseções nos
-  // títulos em negrito; se um pedaço ainda passar, a imagem vai para a do assunto.
-  let image;
+  // títulos em negrito; se um pedaço ainda passar, a imagem vai para a do assunto
+  // ou, se essa já estiver ocupada, para um assunto próprio logo depois deste.
+  let image = e.image;
+  const spill = [];
   const fitImages = (secs) =>
     secs.map((s) => {
       let content = s.content;
@@ -373,6 +375,10 @@ function addEntry(e) {
           if (!image && data.length < 3_000_000) {
             image = data;
             return `_(Imagem “${alt}” no topo do assunto.)_`;
+          }
+          if (data.length < 3_000_000) {
+            spill.push({ alt, data });
+            return `_(Imagem “${alt}” no assunto “${alt}”.)_`;
           }
           avisos.push(`imagem "${alt}" grande demais para "${e.title}"`);
           return '';
@@ -396,6 +402,9 @@ function addEntry(e) {
     references: [{ source: SOURCE, ...(e.chapter ? { chapter: e.chapter.slice(0, 200) } : {}), ...(e.page ? { page: e.page } : {}) }],
     order,
   });
+  for (const s of spill) {
+    addEntry({ type: e.type, category: e.category, chapter: e.chapter, page: e.page, title: s.alt, image: s.data, sections: [{ id: 'descricao', title: 'Descrição', content: `_(Imagem de “${e.title}”.)_` }] });
+  }
 }
 
 function entryFromNode(node, base) {
