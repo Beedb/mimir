@@ -132,3 +132,17 @@ describe('criação de personagem de Daggerheart (dados fictícios)', () => {
     expect(domainCards(all, ['Névoa', 'Brasa'], 1).map((c) => c.title)).toEqual(['a', 'c']);
   });
 });
+
+describe('tabelas de armas (dados fictícios)', () => {
+  it('lê duas tabelas no mesmo texto e herda o patamar do título de cima', () => {
+    const tabela = (nome: string) => `| Nome | Atributo | Alcance | Dano | Empunhadura | Habilidade |\n|---|---|---|---|---|---|\n| ${nome} | Força | Corpo a corpo | d8 fís | Uma mão | — |`;
+    const armas = content('armas-principais', 'regra', 'Armas Principais', {
+      sections: [{ id: 'p1', title: '1º Patamar (Nível 1)', content: '', sections: [{ id: 'f', title: 'Armas Físicas', content: `${tabela('Pá de teste')}\n\n**Armas Mágicas**\n\n${tabela('Vara de teste')}` }] }],
+    });
+    const eq = dhEquipment({ ...rules, contents: [armas] });
+    expect(eq.map((e) => [e.name, e.tier, e.group])).toEqual([
+      ['Pá de teste', 1, 'principal'],
+      ['Vara de teste', 1, 'principal'],
+    ]);
+  });
+});

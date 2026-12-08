@@ -34,7 +34,29 @@ const tierOf = (title: string): number | null => {
   return m ? Number(m[1]) : null;
 };
 
-const flat = (sections: Section[]): Section[] => sections.flatMap((s) => [s, ...flat(s.sections ?? [])]);
+/** Tabelas Markdown de um texto, separadas por linhas que não são de tabela. */
+export function parseMarkdownTables(md: string): { header: string[]; rows: string[][] }[] {
+  const out: { header: string[]; rows: string[][] }[] = [];
+  let block: string[] = [];
+  const flush = () => {
+    const t = block.length ? parseMarkdownTable(block.join('\n')) : null;
+    if (t) out.push(t);
+    block = [];
+  };
+  for (const l of md.split('\n')) {
+    if (l.trim().startsWith('|')) block.push(l);
+    else flush();
+  }
+  flush();
+  return out;
+}
+
+/** Seções em ordem, cada uma com o patamar do próprio título ou, sem ele, do título de cima. */
+const flat = (sections: Section[], tier: number | null = null): { sec: Section; tier: number | null }[] =>
+  sections.flatMap((s) => {
+    const t = tierOf(s.title) ?? tier;
+    return [{ sec: s, tier: t }, ...flat(s.sections ?? [], t)];
+  });
 
 /** Coluna pelo nome (sem acento, minúsculas). */
 const col = (header: string[], row: string[], name: string): string => {
@@ -51,12 +73,9 @@ export function dhEquipment(rules: SystemRules): DhEquipment[] {
     const isArmor = id === 'armaduras';
     if (!isWeapon && !isArmor) continue;
     const group = isWeapon ? (id.includes('secundaria') ? 'secundária' : 'principal') : undefined;
-    for (const sec of flat(rc.data.sections ?? [])) {
-      const tier = tierOf(sec.title);
+    for (const { sec, tier } of flat(rc.data.sections ?? [])) {
       if (!tier || !sec.content) continue;
-      const t = parseMarkdownTable(sec.content);
-      if (!t) continue;
-      for (const row of t.rows) {
+      for (const t of parseMarkdownTables(sec.content)) for (const row of t.rows) {
         const name = col(t.header, row, 'nome');
         if (!name) continue;
         if (isWeapon) {
