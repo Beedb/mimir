@@ -145,6 +145,21 @@ export interface SheetSpell {
   dc?: number;
   /** Marcas postas pelo jogador (ex.: magia escolhida da Linhagem Rubra). */
   marks?: string[];
+  /** Ajustes de custo, para recalcular com aprimoramentos (veja finalSpellCost). */
+  costRule?: { base: number; adjust: number; half: boolean };
+  /** Dano da magia (já com bônus por dado) e o tipo. */
+  damage?: string;
+  damageType?: string;
+}
+
+/** Uso de habilidade com custo (Durão, Cura pelas Mãos…): uma opção por intensidade. */
+export interface SheetUse {
+  key: string;
+  label: string;
+  source: string;
+  /** spend: gasta PM; recover: recupera PM; temp: recebe PM temporários. */
+  effect: 'spend' | 'recover' | 'temp';
+  options: { cost: number; roll?: string }[];
 }
 
 export interface SheetIssue extends ValidationIssue {
@@ -186,6 +201,8 @@ export interface ComputedSheet {
   choices?: SheetChoice[];
   /** Marcas que o jogador pode pôr nas magias. */
   spellMarks?: { key: string; label: string; source: string }[];
+  /** Habilidades usadas gastando (ou recuperando) PM. */
+  uses?: SheetUse[];
   /** Classes de dificuldade dos efeitos do personagem. */
   dcs?: SheetDcs;
   strikes?: SheetStrike[];

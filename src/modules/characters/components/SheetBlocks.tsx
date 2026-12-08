@@ -2,6 +2,7 @@
  * Blocos da ficha. Cada bloco lê o personagem e a ficha calculada e grava
  * alterações pelo `update` (sempre com resumo para o histórico).
  */
+import { finalSpellCost } from '@/systems/spellCost';
 import { PortraitImg, PortraitPicker } from '@/modules/images/Portrait';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -679,11 +680,71 @@ export function InventoryBlock({ c, sheet, rules, update }: BlockProps) {
 
 // ---------- Habilidades ----------
 
-export function AbilitiesBlock({ c, sheet, rules, update }: BlockProps) {
+/** Habilidades usadas com PM (Durão, Cura pelas Mãos…): intensidade, custo, rolagem. */
+function UsesList({ c, sheet, adapter, update, roll }: Pick<BlockProps, 'c' | 'sheet' | 'adapter' | 'update' | 'roll'>) {
+  const confirm = useConfirm();
+  const [level, setLevel] = useState<Record<string, number>>({});
+  const pm = sheet.resources.find((r) => r.id === adapter.character?.spellResource);
+  if (!sheet.uses?.length || !pm) return null;
+  const unit = pm.id.toUpperCase();
+  const use = async (u: NonNullable<ComputedSheet['uses']>[number], n: number) => {
+    const opt = u.options[n - 1]!;
+    const name = u.options.length > 1 ? `${u.label} (${n})` : u.label;
+    if (u.effect === 'spend') {
+      const after = pm.current - opt.cost;
+      if (after < 0) {
+        const ok = await confirm({ title: `Usar ${name}`, message: <p>Faltam pontos: {pm.current} → {after}. Usar mesmo assim?</p>, confirmLabel: 'Usar', danger: true });
+        if (!ok) return;
+      }
+      if (opt.cost) await update({ resources: { ...c.resources, [pm.id]: { current: after, temp: pm.temp } } }, `${name}: −${opt.cost} ${pm.label}`);
+    } else if (u.effect === 'recover') {
+      const after = Math.min(pm.max, pm.current + opt.cost);
+      await update({ resources: { ...c.resources, [pm.id]: { current: after, temp: pm.temp } } }, `${name}: +${after - pm.current} ${pm.label}`);
+    } else await update({ resources: { ...c.resources, [pm.id]: { current: pm.current, temp: pm.temp + opt.cost } } }, `${name}: +${opt.cost} ${pm.label} temporários`);
+    if (opt.roll) roll(opt.roll, name);
+  };
+  return (
+    <>
+      <h4 className={s.blockSub}>Usos com {pm.label}</h4>
+      <ul className={s.featureList} aria-label={`Usos com ${pm.label}`}>
+        {sheet.uses.map((u) => {
+          const n = Math.min(u.options.length, level[u.key] ?? 1);
+          const opt = u.options[n - 1]!;
+          const verb = u.effect === 'spend' ? `${opt.cost} ${unit}` : `+${opt.cost} ${unit}${u.effect === 'temp' ? ' temp.' : ''}`;
+          return (
+            <li key={u.key} className={s.spell} title={u.source}>
+              <span>
+                {u.label}
+                {opt.roll && <span className={uiStyles.muted}> — {opt.roll}</span>}
+              </span>
+              {u.options.length > 1 && (
+                <span className={s.situation}>
+                  <button type="button" className={s.situationStep} aria-label={`Diminuir ${u.label}`} disabled={n <= 1} onClick={() => setLevel({ ...level, [u.key]: n - 1 })}>
+                    −
+                  </button>
+                  <span aria-label={`Intensidade de ${u.label}`}>{n}</span>
+                  <button type="button" className={s.situationStep} aria-label={`Aumentar ${u.label}`} disabled={n >= u.options.length} onClick={() => setLevel({ ...level, [u.key]: n + 1 })}>
+                    +
+                  </button>
+                </span>
+              )}
+              <Button size="sm" icon="spark" aria-label={`Usar ${u.label} (${verb})`} onClick={() => void use(u, n)}>
+                {verb}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+export function AbilitiesBlock({ c, sheet, rules, update, adapter, roll }: BlockProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [name, setName] = useState('');
   return (
     <>
+      <UsesList c={c} sheet={sheet} adapter={adapter} update={update} roll={roll} />
       {sheet.classFeatures.length > 0 && (
         <>
           <h4 className={s.blockSub}>Habilidades de classe</h4>
@@ -816,7 +877,7 @@ function StrikeEditor({ st, c, sheet, adapter, update, roll }: Pick<BlockProps, 
   );
 }
 
-export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
+export function SpellsBlock({ c, sheet, rules, adapter, update, roll }: BlockProps) {
   const confirm = useConfirm();
   const [pickerOpen, setPickerOpen] = useState(false);
   const resId = adapter.character?.spellResource;
@@ -838,6 +899,12 @@ export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
     });
     if (!ok) return;
     await update({ resources: { ...c.resources, [res.id]: { current: after, temp: res.temp } } }, `${name} lançada: −${cost} ${res.label}`);
+  };
+
+  // Aprimoramentos somam ao custo base; reduções e "à metade" valem depois deles.
+  const castCost = (sp: ComputedSheet['spells'][number], chosen: number[]) => {
+    const extra = chosen.reduce((s2, i) => s2 + (sp.enhancements?.[i]?.cost ?? 0), 0);
+    return sp.costRule ? finalSpellCost(sp.costRule.base + extra, sp.costRule.adjust, sp.costRule.half) : (sp.cost ?? 0) + extra;
   };
 
   return (
@@ -868,6 +935,11 @@ export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
                 );
               })}
             </span>
+            {sp.damage && (
+              <Button size="sm" icon="dice" variant="ghost" onClick={() => roll(sp.damage!, `Dano de ${sp.name}${sp.damageType ? ` (${sp.damageType})` : ''}`)}>
+                {sp.damage}
+              </Button>
+            )}
             {sp.cost !== null && res && (
               <Button size="sm" icon="spark" onClick={() => (sp.enhancements?.length ? setCasting({ sp, chosen: [] }) : cast(sp.name, sp.cost))}>
                 {sp.cost} {res.id.toUpperCase()}
@@ -892,13 +964,12 @@ export function SpellsBlock({ c, sheet, rules, adapter, update }: BlockProps) {
                 variant="primary"
                 icon="spark"
                 onClick={() => {
-                  const extra = casting.chosen.reduce((s2, i) => s2 + (casting.sp.enhancements?.[i]?.cost ?? 0), 0);
                   const name = casting.chosen.length ? `${casting.sp.name} (+${casting.chosen.length} aprimoramento${casting.chosen.length > 1 ? 's' : ''})` : casting.sp.name;
                   setCasting(null);
-                  void cast(name, (casting.sp.cost ?? 0) + extra);
+                  void cast(name, castCost(casting.sp, casting.chosen));
                 }}
               >
-                Lançar por {(casting.sp.cost ?? 0) + casting.chosen.reduce((s2, i) => s2 + (casting.sp.enhancements?.[i]?.cost ?? 0), 0)} {res.id.toUpperCase()}
+                Lançar por {castCost(casting.sp, casting.chosen)} {res.id.toUpperCase()}
               </Button>
             </>
           }

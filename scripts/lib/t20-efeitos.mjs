@@ -26,6 +26,7 @@ const DRACO = 'escolha.linhagem_draconica > 0';
 const FEERICA = 'escolha.linhagem_feerica > 0';
 const RUBRA = 'escolha.linhagem_rubra > 0';
 const DANOS = [['acido', 'Acido'], ['eletricidade', 'Eletricidade'], ['fogo', 'Fogo'], ['frio', 'Frio']];
+const DO_TIPO = `(magia.marca.draconica > 0 or ${DANOS.map(([t]) => `escolha.dragao_${t} * magia.dano.${t}`).join(' + ')} > 0)`;
 const LINHAGENS = [
   // Dracônica — Básica: Carisma nos PV iniciais e RD 5 ao tipo escolhido. Aprimorada: magias do tipo custam –1 PM.
   // Superior: o dobro do Carisma nos PV iniciais e imunidade ao tipo escolhido.
@@ -34,7 +35,10 @@ const LINHAGENS = [
     add(`resistencias.rd${T}`, 5, `${DRACO} and escolha.dragao_${t} > 0 and not(${SUP})`),
     add(`resistencias.imune${T}`, 1, `${DRACO} and escolha.dragao_${t} > 0 and ${SUP}`),
   ]),
-  add('custoMagia', -1, `${DRACO} and ${APR} and magia.marca.draconica > 0`),
+  // Aprimorada: "Suas magias do tipo escolhido custam –1 PM e causam +1 ponto de dano por dado" (pelo tipo de dano lido
+  // da magia, ou pela marca quando o tipo é escolhido ao lançar).
+  add('custoMagia', -1, `${DRACO} and ${APR} and ${DO_TIPO}`),
+  add('magia.danoPorDado', 1, `${DRACO} and ${APR} and ${DO_TIPO}`),
   // Feérica — Aprimorada: CD +2 e –1 PM em encantamento e ilusão. Superior: +2 em Carisma.
   ...['encantamento', 'ilusao'].flatMap((e) => [add(`cdMagia.${e}`, 2, `${FEERICA} and ${APR}`), add(`custoMagia.${e}`, -1, `${FEERICA} and ${APR}`)]),
   add('atributos.car', 2, `${FEERICA} and ${SUP}`),
@@ -73,6 +77,7 @@ export const EFEITOS = {
   elfo: [add('pmMax', 'nivel'), ...pericias(['misticismo', 'percepcao'], 2)], // +1 PM por nível; +2 em Misticismo e Percepção
   goblin: [...pericias(['fortitude'], 2), add('deslocamentos.escalada', 'deslocamento')], // +2 em Fortitude; Espelunqueiro: escalada igual ao deslocamento terrestre
   'sereia-tritao': [add('deslocamentos.natacao', 12)], // Transformação Anfíbia: natação 12m
+  silfide: [add('deslocamentos.pairar', 9)], // Asas de Borboleta: pairar a 1,5m do chão com deslocamento 9m
   'poder-anfibio': [add('deslocamentos.natacao', 'deslocamento')], // natação igual ao deslocamento terrestre
   hynne: [...pericias(['enganacao'], 2), add('dano.passo', 1, 'arma.arremesso or arma.funda')], // +2 em Enganação; Arremessador: funda ou arma de arremesso, dano um passo maior
   minotauro: [add('defesa', 1)], // +1 na Defesa
@@ -256,6 +261,31 @@ export const CAMPOS = {
   },
 };
 
+/**
+ * Habilidades de classe usadas com PM ("chave|Rótulo|custo|nível|máximo|rolagem|condição|efeito"; n = intensidade).
+ * Viram botões que gastam (ou recuperam) PM e rolam o que houver.
+ */
+export const USOS = {
+  arcanista: [
+    // Dracônica Superior: "recebe uma quantidade de PM temporários igual ao círculo da magia".
+    'pmDraconico|Linhagem Dracônica: inimigo a 0 PV (círculo da magia)|n|1|5||escolha.linhagem_draconica > 0 and possui.poder_arcanista_heranca_superior > 0|temp',
+  ],
+  bardo: ['ecletico|Eclético (treinado em uma perícia por um teste)|1|2'],
+  bucaneiro: ['panache|Panache (crítico ou inimigo a 0 PV)|1|5|1|||recupera', 'sorteNimb|Sorte de Nimb (rolar de novo; 11+ = 20 natural)|5|20'],
+  cavaleiro: ['resoluto|Resoluto (refazer resistência contra condição, +5)|1|11', 'bravuraFinal|Bravura Final (continuar de pé a 0 PV)|3|20'],
+  clerigo: ['maoDivindade|Mão da Divindade (três magias divinas)|15|20'],
+  guerreiro: ['durao|Durão (dano à metade)|3|3', 'ataqueExtra|Ataque Extra|2|6'],
+  lutador: ['golpeRelampago|Golpe Relâmpago (ataque desarmado adicional)|1|1'],
+  nobre: [
+    // Palavras Afiadas: 2d6 de dano psíquico não letal; a cada quatro níveis, +1 PM para +2d6 (tabela da classe).
+    'palavrasAfiadas|Palavras Afiadas (dano psíquico não letal)|n|2|floor((niveis.nobre - 2) / 4) + 1|{2 * n}d6',
+    'gritarOrdens|Gritar Ordens (bônus nos testes dos aliados = PM)|n|4|max(1, atributos.car)',
+    'presencaAristocratica|Presença Aristocrática (Vontade CD Car)|2|5',
+  ],
+  // Cura pelas Mãos: 1 PM cura 1d8+1; a cada quatro níveis, +1 PM para +1d8+1.
+  paladino: ['curaMaos|Cura pelas Mãos|n|2|floor(niveis.paladino / 4) + 1|{n}d8+{n}'],
+};
+
 /** Tabela 1-21: modificador de Furtividade/Manobras por tamanho. */
 export const TAMANHOS = { 'Minúsculo': [5, -5], Pequeno: [2, -2], Grande: [-2, 2], Enorme: [-5, 5], Colossal: [-10, 10] };
 
@@ -420,6 +450,8 @@ export const SITUACOES = {
   ]),
   // Forma de Macaco: tamanho Minúsculo (+5 em Furtividade); o equipamento desaparece.
   'poder-forma-de-macaco': sit(['formaMacaco|Forma de Macaco|1|0|semArmas'], [...pericias(['furtividade'], 5, on('formaMacaco')), add('manobra', -5, on('formaMacaco'))]),
+  // Sílfide — Asas de Borboleta: "Você pode gastar 1 PM por rodada para voar com deslocamento de 12m."
+  silfide: sit(['asasBorboleta|Asas de Borboleta: voando (1 PM por rodada)'], [add('deslocamentos.voo', 12, on('asasBorboleta'))]),
   // Asas Insetoides: 1 PM para voo 9m, +1,5m para cada outro poder da Tormenta.
   'poder-asas-insetoides': sit(['asasInsetoides|Asas Insetoides (1 PM)'], [add('deslocamentos.voo', '9 + 1.5 * (poderes.tormenta - 1)', on('asasInsetoides'))]),
   'poder-cacador-escaramuca': sit(['escaramuca|Escaramuça (moveu 6m+)'], [add('defesa', 2, on('escaramuca')), ...pericias(['reflexos'], 2, on('escaramuca')), add('dano.d8', 1, on('escaramuca'))]),

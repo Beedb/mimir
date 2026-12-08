@@ -23,6 +23,7 @@ import { fixedRoller, rollFormula, validateExpression } from '@/core/rules-engin
 import { tormenta20 } from '@/systems/tormenta20/adapter';
 import { addDice, averageDice, formatCritical, parseCritical, parseEnhancements, parseRaceBonuses, stepDamage, unmetPrerequisites } from '@/systems/tormenta20/character';
 import type { CharacterRecord } from '@/core/characters/types';
+import { finalSpellCost } from '@/systems/spellCost';
 
 const support = tormenta20.character!;
 let rules: SystemRules;
@@ -267,7 +268,12 @@ describe('efeitos de poderes (dados fictícios)', () => {
 
   it('a tabela de efeitos só usa alvos conhecidos', async () => {
     // @ts-expect-error módulo .mjs de script, sem tipos
-    const { EFEITOS, SITUACOES } = await import('../../scripts/lib/t20-efeitos.mjs');
+    const { EFEITOS, SITUACOES, USOS } = await import('../../scripts/lib/t20-efeitos.mjs');
+    for (const u of Object.values(USOS as Record<string, string[]>).flat()) {
+      const [key = '', , cost = '', , max = '1', roll = '', cond = ''] = u.split('|');
+      expect(key, u).toMatch(/^[a-zA-Z]+$/);
+      for (const ex of [cost, max, cond, ...[...roll.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]!)].filter(Boolean)) expect(validateExpression(ex), ex).toBeNull();
+    }
     const skills = new Set(['acrobacia', 'adestramento', 'atletismo', 'atuacao', 'cavalgar', 'conhecimento', 'cura', 'diplomacia', 'enganacao', 'fortitude', 'furtividade', 'guerra', 'iniciativa', 'intimidacao', 'intuicao', 'investigacao', 'jogatina', 'ladinagem', 'luta', 'misticismo', 'nobreza', 'oficio', 'percepcao', 'pilotagem', 'pontaria', 'reflexos', 'religiao', 'sobrevivencia', 'vontade']);
     const derived = new Set([...tormenta20.derivedKeys.map((k) => k.key), 'dano', 'ataque']);
     type M = { target: string; value: string; condition?: string };
@@ -281,8 +287,8 @@ describe('efeitos de poderes (dados fictícios)', () => {
           ['dano.passo', 'dano.dados', 'critico.margem', 'critico.multiplicador', 'cdMagia', 'cdVeneno'].includes(m.target) ||
           /^cdMagia\.[a-z]+$/.test(m.target) ||
           /^custoMagia(\.[a-z]+)?$/.test(m.target) ||
-          m.target === 'manobra' ||
-          /^deslocamentos\.(voo|natacao|escalada)$/.test(m.target) ||
+          m.target === 'manobra' || m.target === 'magia.danoPorDado' ||
+          /^deslocamentos\.(voo|natacao|escalada|pairar)$/.test(m.target) ||
           /^atributos\.(for|des|con|int|sab|car)$/.test(m.target) ||
           /^resistencias\.[a-zA-Z]+$/.test(m.target) || (m.target.startsWith('pericias.') ? skills.has(m.target.slice(9)) : derived.has(m.target));
         expect(ok, m.target).toBe(true);
@@ -506,6 +512,24 @@ describe('desarmado, armas naturais, formas, Golpe Pessoal e CDs (dados fictíci
     expect(sheet.skills.find((x) => x.id === 'briga')!.total).toBeGreaterThan(0);
     expect(sheet.derived.values.defesa).toBe(11);
     expect(sheet.issues.filter((i) => i.id.startsWith('formula:'))).toEqual([]);
+  });
+
+  it('usos com PM (intensidade e rolagem), dano de magia com bônus por dado e custo com aprimoramentos', () => {
+    const faisca = findContent(rules, 'teste-fichas:faisca-teste')!;
+    const sheet = support.computeSheet(build({ spells: [{ id: 's', uid: faisca.uid, name: faisca.title }] }), rules);
+    expect(sheet.uses).toEqual([
+      { key: 'cura', label: 'Cura Teste', source: 'Guardião', effect: 'spend', options: [{ cost: 1, roll: '1d8+1' }, { cost: 2, roll: '2d8+2' }] },
+      { key: 'firme', label: 'Firme', source: 'Guardião', effect: 'spend', options: [{ cost: 3 }] },
+      { key: 'folego', label: 'Fôlego', source: 'Guardião', effect: 'recover', options: [{ cost: 1 }] },
+    ]); // "alto" só no 5º nível
+    expect(sheet.spells[0]).toMatchObject({ damage: '3d6', damageType: 'fogo' });
+    const lanca = support.computeSheet(build({ choices: { estilo: ['lanca'] }, spells: [{ id: 's', uid: faisca.uid, name: faisca.title }] }), rules);
+    expect(lanca.spells[0]!.damage).toBe('3d6+3');
+    const half = support.computeSheet(build({ abilities: [ref('poupar-teste'), ref('metade-teste')], spells: [{ id: 's', uid: faisca.uid, name: faisca.title }] }), rules);
+    expect(half.spells[0]).toMatchObject({ cost: 1, costRule: { base: 4, adjust: -1, half: true } });
+    expect(finalSpellCost(4 + 3, -1, true)).toBe(3); // aprimoramento de +3 PM entra antes da metade
+    expect(finalSpellCost(4, 0, false)).toBe(4);
+    expect(finalSpellCost(1, -5, false)).toBe(1);
   });
 
   it('CD dos venenos e CD por escola de magia', () => {

@@ -6,6 +6,7 @@
  * os valores simplesmente não são calculados.
  */
 import type { CharacterRecord } from '@/core/characters/types';
+import { finalSpellCost } from '@/systems/spellCost';
 import { findContent, findTable, parseNumber, type SystemRules } from '@/core/characters/systemRules';
 import { computeDerived, evaluate, worstState, type EvalContext, type Modifier } from '@/core/rules-engine';
 import type { Entry } from '@/core/packages/schema';
@@ -21,6 +22,7 @@ import type {
   SheetDcs,
   SheetIssue,
   SheetChoice,
+  SheetUse,
   SheetResistance,
   SheetSkill,
   SheetSituation,
@@ -54,7 +56,7 @@ const RESIST_LABELS: Record<string, string> = {
 };
 
 /** Deslocamentos especiais (alvo "deslocamentos.<tipo>", em metros). */
-const MOVE_LABELS: Record<string, string> = { voo: 'Voo', natacao: 'Natação', escalada: 'Escalada', escavacao: 'Escavação' };
+const MOVE_LABELS: Record<string, string> = { pairar: 'Pairar (1,5m do chão)', voo: 'Voo', natacao: 'Natação', escalada: 'Escalada', escavacao: 'Escavação' };
 
 const NUMBER_WORDS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
 
@@ -523,7 +525,7 @@ function computeT20Sheet(
 
   const globalFormulas = Object.fromEntries(Object.entries(formulas).filter(([k]) => !PER_ITEM.has(k)));
   // Alvos avaliados fora do cálculo global: por arma (ataque, dano, crítico), resistências e CD de magias.
-  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t.startsWith('custoMagia') || t === 'cdVeneno' || t === 'manobra' || t.startsWith('deslocamentos.') || t.startsWith('atributos.');
+  const isAttackTarget = (t: string) => t === 'ataque' || t === 'dano' || t.startsWith('dano.') || t.startsWith('critico.') || t.startsWith('resistencias.') || t.startsWith('cdMagia') || t.startsWith('custoMagia') || t.startsWith('magia.') || t === 'cdVeneno' || t === 'manobra' || t.startsWith('deslocamentos.') || t.startsWith('atributos.');
   const globalMods = modifiers.filter((m) => !m.target.startsWith('pericias.') && !isAttackTarget(m.target));
   const globalOverrides = Object.fromEntries(Object.entries(c.overrides).filter(([k]) => !k.startsWith('pericias.')));
   const derived = computeDerived({ context, formulas: globalFormulas, modifiers: globalMods, overrides: globalOverrides, missing });
@@ -752,15 +754,14 @@ function computeT20Sheet(
   // "custoMagia.metade" reduz à metade depois das reduções (arredondando para baixo). "Uma habilidade nunca pode ter seu
   // custo reduzido para menos de 1 PM."
   // As condições podem usar magia.circulo, magia.arcana/divina/universal e magia.marca.<chave>.
-  const spellCost = (base: number, school: string, sctx: EvalContext): number => {
+  const spellCostRule = (school: string, sctx: EvalContext): { adjust: number; half: boolean } => {
     const values = modifiers
       .filter((m) => (m.target === 'custoMagia' || (school && m.target === `custoMagia.${school}`)) && m.op === 'add' && applies(m, sctx))
       .map((m) => safeEval(m.value, sctx, 'custo de magia'));
     const raise = values.filter((v) => v > 0).reduce((a, b) => a + b, 0);
     const cut = Math.min(0, ...values);
-    let cost = base + raise + cut;
-    if (modifiers.some((m) => m.target === 'custoMagia.metade' && m.op === 'add' && applies(m, sctx) && safeEval(m.value, sctx, 'custo de magia') > 0)) cost = Math.floor(cost / 2);
-    return cost === base ? base : Math.max(1, cost);
+    const half = modifiers.some((m) => m.target === 'custoMagia.metade' && m.op === 'add' && applies(m, sctx) && safeEval(m.value, sctx, 'custo de magia') > 0);
+    return { adjust: raise + cut, half };
   };
   // Marcas que o jogador põe em magias ("chave|Rótulo|condição"), ex.: magias escolhidas da Linhagem Rubra.
   const spellMarks: { key: string; label: string; source: string }[] = [];
@@ -777,6 +778,8 @@ function computeT20Sheet(
     const circle = sp.circle ?? circleOf(entry);
     const school = normalizeSearch(str(ef.escola)).replace(/[^a-z0-9]/g, '');
     const tipo = normalizeSearch(str(ef.tipo));
+    // Dano da magia ("6d6|fogo", lido do texto pelo pacote); "magia.danoPorDado" soma por dado (Linhagem Dracônica).
+    const [danoDados = '', danoTipo = ''] = str(ef.danoMagia).split('|').map((x) => x.trim());
     const marks = (sp.marks ?? []).filter((k) => spellMarks.some((x) => x.key === k));
     const magia = {
       circulo: circle ?? 0,
@@ -784,13 +787,44 @@ function computeT20Sheet(
       divina: tipo.startsWith('divin'),
       universal: tipo.startsWith('univers'),
       marca: { ...declaredZero.marca, ...Object.fromEntries(spellMarks.map((x) => [x.key, marks.includes(x.key) ? 1 : 0])) },
+      dano: Object.fromEntries(['acido', 'eletricidade', 'fogo', 'frio', 'luz', 'trevas', 'essencia', 'psiquico', 'impacto', 'corte', 'perfuracao'].map((t) => [t, normalizeSearch(danoTipo) === t ? 1 : 0])),
     };
     const sctx = { ...fullCtx, magia };
-    const cost = formulas.custoMagia && circle !== undefined ? spellCost(safeEval(formulas.custoMagia, sctx, `custo de ${sp.name}`), school, sctx) : null;
+    const rule = spellCostRule(school, sctx);
+    const costBase = formulas.custoMagia && circle !== undefined ? safeEval(formulas.custoMagia, sctx, `custo de ${sp.name}`) : null;
+    const cost = costBase === null ? null : finalSpellCost(costBase, rule.adjust, rule.half);
+    let damage: string | undefined;
+    if (danoDados) {
+      const perDie = Math.trunc(sumFor('magia.danoPorDado', sctx));
+      const dice = [...danoDados.matchAll(/(\d*)d\d+/gi)].reduce((n, m) => n + (Number(m[1]) || 1), 0);
+      damage = perDie && dice ? `${danoDados}+${perDie * dice}` : danoDados;
+    }
     const enhancements = parseEnhancements(str(ef.aprimoramentos));
     const dc = dcs?.spells.length && str(ef.resistencia) ? Math.max(...dcs.spells.map((x) => x.value)) + (school ? sumFor(`cdMagia.${school}`, fullCtx) : 0) : undefined;
-    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}), ...(dc !== undefined ? { dc } : {}), ...(marks.length ? { marks } : {}) };
+    return { id: sp.id, uid: sp.uid, name: sp.name, circle, cost, ...(enhancements.length ? { enhancements } : {}), ...(dc !== undefined ? { dc } : {}), ...(marks.length ? { marks } : {}),
+      ...(cost !== null && cost !== costBase ? { costRule: { base: costBase!, adjust: rule.adjust, half: rule.half } } : {}),
+      ...(damage ? { damage, ...(danoTipo ? { damageType: danoTipo } : {}) } : {}),
+    };
   });
+
+  // Usos com custo ("chave|Rótulo|custo|nível mínimo na classe|máximo|rolagem|condição|efeito"): custo e rolagem podem
+  // usar n (intensidade); "{expr}" na rolagem é calculado. Efeito: vazio gasta PM; "recupera" devolve PM; "temp" dá PM
+  // temporários.
+  const uses: SheetUse[] = [];
+  for (const { e, source, classLevel } of ownEntries)
+    for (const raw of list(fieldsOf(e).usos)) {
+      const [key = '', label = key, costExpr = '0', minLevel = '0', maxExpr = '1', rollT = '', cond = '', effect = ''] = raw.split('|').map((x) => x.trim());
+      if (!key || uses.some((u) => u.key === key)) continue;
+      if (classLevel !== undefined && classLevel < (Number(minLevel) || 0)) continue;
+      if (cond && !safeEval(cond, fullCtx, `condição de ${label}`)) continue;
+      const max = Math.max(1, Math.min(20, Math.floor(safeEval(maxExpr, fullCtx, `máximo de ${label}`)) || 1));
+      const options = Array.from({ length: max }, (_, i) => {
+        const c2 = { ...fullCtx, n: i + 1 };
+        const roll = rollT ? rollT.replace(/\{([^}]+)\}/g, (_m, ex: string) => String(Math.floor(safeEval(ex, c2, `rolagem de ${label}`)))) : '';
+        return { cost: Math.max(0, Math.floor(safeEval(costExpr, c2, `custo de ${label}`))), ...(roll ? { roll } : {}) };
+      });
+      uses.push({ key, label, source, effect: effect === 'recupera' ? 'recover' : effect === 'temp' ? 'temp' : 'spend', options });
+    }
 
   // Recursos.
   const resources = rules.resources.map((r) => {
@@ -910,6 +944,7 @@ function computeT20Sheet(
     ...(maneuver !== undefined ? { maneuver } : {}),
     ...(choices.length ? { choices } : {}),
     ...(spellMarks.length ? { spellMarks } : {}),
+    ...(uses.length ? { uses } : {}),
     ...(dcs ? { dcs } : {}),
     ...(strikes.length ? { strikes } : {}),
   };

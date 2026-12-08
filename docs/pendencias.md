@@ -78,10 +78,16 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   Sagrado. Tamanho da raça (Tabela 1-21) em Furtividade e no teste de manobra (fórmula `bonusManobra` + alvo
   `manobra`), e nas formas do druida; –2 da Forma Ágil com as duas armas é botão. Tudo o que o pacote declara
   (poderes, situações, escolhas, marcas, campos de arma) começa em zero, então condições funcionam também com
-  "variável ausente = erro". Ficam só no texto: efeitos do Golpe Pessoal sem número (Amplo, Atordoante…),
-  habilidades sem número para a ficha (Evasão, Durão, Ataque Extra, Resoluto, Panache, Cura pelas Mãos, Mão da
-  Divindade…), o +1 de dano por dado da Dracônica Aprimorada e os PM temporários da Superior, o "pairar" da
-  sílfide e a redução de custo à metade aplicada antes dos aprimoramentos escolhidos ao lançar.
+  "variável ausente = erro". Usos com PM (campo `usos` "chave|Rótulo|custo|nível|máximo|rolagem|condição|efeito",
+  `n` = intensidade, `{expr}` na rolagem; efeito vazio gasta, "recupera" devolve, "temp" dá PM temporários) viram
+  botões na ficha: Durão, Ataque Extra, Golpe Relâmpago, Resoluto, Bravura Final, Sorte de Nimb, Panache, Eclético,
+  Mão da Divindade, Cura pelas Mãos, Palavras Afiadas, Gritar Ordens, Presença Aristocrática, PM temporários da
+  Dracônica Superior e os poderes cujo texto diz "pode gastar … N PM" (o primeiro custo do texto). Magias com
+  "XdY pontos de dano (de tipo)" na descrição ganham rolagem de dano (`danoMagia`; o primeiro dano do texto) e
+  `magia.danoPorDado` (Dracônica Aprimorada, automática pelo tipo de dano ou pela marca). Custo à metade é
+  aplicado depois dos aprimoramentos escolhidos (`finalSpellCost`). Sílfide: pairar 9m e voo 12m (botão). Ficam
+  só no texto, por não mudarem número da ficha: Evasão e Evasão Aprimorada, efeitos do Golpe Pessoal sem número
+  (Amplo, Atordoante…) e os efeitos narrativos dos usos (o botão só cobra o PM e rola).
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio ainda não transcritas

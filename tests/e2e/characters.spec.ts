@@ -85,6 +85,11 @@ test('cria um personagem guiado pelo pacote, consulta a ficha, rola, sofre dano 
   await expect(page.getByLabel('Atributo-chave de Guardião')).toBeHidden();
   await expect(page.getByLabel('Deslocamentos especiais').getByText('Voo 9m')).toBeVisible();
 
+  // Uso de habilidade com PM: o botão mostra o custo e a intensidade muda a rolagem.
+  await page.getByRole('button', { name: 'Aumentar Cura Teste' }).click();
+  await expect(page.getByText('Cura Teste — 2d8+2')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Usar Cura Teste (2 PM)' })).toBeVisible();
+
   // Lista de personagens.
   await page.goto('./#/personagens');
   await expect(page.getByText('Herói de Teste')).toBeVisible();

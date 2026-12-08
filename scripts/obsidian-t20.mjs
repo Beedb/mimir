@@ -10,7 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, basename, extname } from 'node:path';
-import { ARMAS, ATAQUES, AUMENTO_ATRIBUTO, CAMPOS, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES, TAMANHOS } from './lib/t20-efeitos.mjs';
+import { ARMAS, ATAQUES, AUMENTO_ATRIBUTO, CAMPOS, EFEITOS, ESCOLHAS_PODER, ESCOLHAS_RACA, SITUACOES, TAMANHOS, USOS } from './lib/t20-efeitos.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -1191,6 +1191,34 @@ for (const e of entries) {
   const extra = { ...(ESCOLHAS_PODER[e.id] ?? {}), ...(AUMENTO_ATRIBUTO.test(e.id) ? { aumentoAtributo: 1 } : {}) };
   if (Object.keys(extra).length) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ...extra } };
 }
+// Usos com PM: os das classes (USOS) e os poderes que dizem "pode gastar … N PM" (o primeiro custo do texto).
+const textOf = (e) => (e.sections ?? []).map((x) => x.content).join('\n');
+const usos = new Map(Object.entries(USOS));
+let usosPoderes = 0;
+for (const e of entries.filter((x) => x.type === 'poder')) {
+  const m = /pode gastar (?:[^.;]{0,60}? e )?(\d+) PM/i.exec(textOf(e));
+  if (!m) continue;
+  usos.set(e.id, [...(usos.get(e.id) ?? []), `uso_${e.id.replace(/-/g, '_')}|${e.title}|${m[1]}|0`]);
+  usosPoderes++;
+}
+report.usosPoderes = usosPoderes;
+for (const [id, u] of usos) {
+  const e = entries.find((x) => x.id === id);
+  if (e) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), usos: u } };
+  else report.avisos.push(`usos: ${id} sem assunto`);
+}
+// Dano das magias: o primeiro "XdY pontos de dano (de tipo)" da descrição, antes dos aprimoramentos.
+let danosMagia = 0;
+for (const e of entries.filter((x) => x.type === 'magia')) {
+  const txt = textOf(e).split('**Aprimoramentos')[0];
+  const m = /(\d+d\d+(?:\s*\+\s*\d+)?)\s+pontos\s+de\s+dano(?:\s+de\s+([a-zçáãâéêíóõú]+))?/i.exec(txt);
+  if (!m) continue;
+  const t = m[2] ? slug(m[2]).replace(/-/g, '') : '';
+  const tipo = ['acido', 'eletricidade', 'fogo', 'frio', 'luz', 'trevas', 'essencia', 'psiquico', 'impacto', 'corte', 'perfuracao'].includes(t) ? t : '';
+  e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), danoMagia: `${m[1].replace(/\s/g, '')}|${tipo}` } };
+  danosMagia++;
+}
+report.danosMagia = danosMagia;
 for (const [id, f] of Object.entries(CAMPOS)) {
   const e = entries.find((x) => x.id === id);
   if (e) e.mechanics = { ...(e.mechanics ?? {}), fields: { ...(e.mechanics?.fields ?? {}), ...f } };
@@ -1238,7 +1266,7 @@ const pkg = {
   id: 'tormenta20-basico',
   name: 'Tormenta20 — Jogo do Ano (Básico)',
   system: 'tormenta20',
-  version: '1.13.0',
+  version: '1.14.0',
   origin: 'official',
   description:
     'Livro Básico de Tormenta20 (Jogo do Ano), capítulos 1 a 9, convertido do compêndio pessoal em Markdown. Uso pessoal. Inclui as fórmulas da ficha (Defesa, PV, PM, carga, perícias, ataques, CD e custo de magias) e as tabelas do livro.',
