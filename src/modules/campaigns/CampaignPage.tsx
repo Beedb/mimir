@@ -84,6 +84,9 @@ export function CampaignPage() {
           <ButtonLink icon="swords" to={`/combate?campanha=${c.id}`}>
             Combates
           </ButtonLink>
+          <ButtonLink icon="map" to={`/mapas?campanha=${c.id}`}>
+            Mapas
+          </ButtonLink>
           <Button icon="layers" onClick={() => setLayoutOpen(true)}>
             Organizar abas
           </Button>

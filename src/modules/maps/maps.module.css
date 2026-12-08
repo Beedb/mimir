@@ -1,0 +1,33 @@
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-3); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.muted { color: var(--text-muted); font-size: var(--text-sm); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-3); }
+.card { display: grid; gap: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-2); color: inherit; text-decoration: none; min-width: 0; }
+.card:hover { border-color: var(--gold); }
+.cardImg { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-md); background: var(--bg-elevated); display: block; }
+.cardName { font-family: var(--font-display); font-size: var(--text-md); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-3); align-items: start; }
+@media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+.viewerWrap { position: relative; display: grid; gap: var(--space-2); }
+.viewerWrap:fullscreen { background: var(--bg); padding: var(--space-2); grid-template-rows: auto 1fr; }
+.viewer { position: relative; overflow: hidden; height: 70vh; min-height: 320px; border: 1px solid var(--border-ornate); border-radius: var(--radius-lg); background: #111; touch-action: none; cursor: grab; user-select: none; }
+.viewerWrap:fullscreen .viewer { height: auto; }
+.viewerEdit { cursor: crosshair; }
+.stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.stage img { display: block; pointer-events: none; max-width: none; }
+.marker { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; padding: 0; cursor: pointer; color: #fff; font: inherit; }
+.markerGlyph { width: 28px; height: 28px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 1px 4px #000a; }
+.markerGlyph > span { transform: rotate(45deg); font-size: 14px; line-height: 1; }
+.markerLabel { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: 12px; background: #000b; padding: 0 4px; border-radius: 3px; white-space: nowrap; }
+.markerSelected .markerGlyph { outline: 3px solid var(--gold); outline-offset: 2px; }
+.markerHidden { opacity: 0.6; }
+.panel { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-3); display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
+.panelTitle { margin: 0; font-family: var(--font-display); font-size: var(--text-md); color: var(--gold-strong); display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.layer { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-sm); }
+.layer input[type='color'] { width: 1.6rem; height: 1.6rem; padding: 0; border: 0; background: none; }
+.layerName { flex: 1; min-width: 0; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.list button { background: none; border: 0; color: var(--link, var(--gold)); cursor: pointer; padding: 0; font: inherit; text-align: left; }
+.links { display: grid; gap: var(--space-1); }
+.linkRow { display: flex; gap: var(--space-1); align-items: center; font-size: var(--text-sm); }
+.zoom { font-variant-numeric: tabular-nums; min-width: 3.5rem; text-align: center; font-size: var(--text-sm); }

@@ -63,10 +63,9 @@ export const router = createHashRouter([
       { path: 'combate', lazy: async () => ({ Component: (await import('@/modules/combat/CombatsPage')).CombatsPage }) },
       { path: 'combate/:id', lazy: async () => ({ Component: (await import('@/modules/combat/CombatPage')).CombatPage }) },
 
-      ...['imagens', 'mapas'].map((path) => ({
-        path: `${path}/*`,
-        lazy: async () => ({ Component: (await import('@/modules/planned/PlannedModulePage')).PlannedModulePage }),
-      })),
+      { path: 'imagens', lazy: async () => ({ Component: (await import('@/modules/images/ImagesPage')).ImagesPage }) },
+      { path: 'mapas', lazy: async () => ({ Component: (await import('@/modules/maps/MapsPage')).MapsPage }) },
+      { path: 'mapas/:id', lazy: async () => ({ Component: (await import('@/modules/maps/MapPage')).MapPage }) },
 
       { path: '*', lazy: async () => ({ Component: (await import('./NotFound')).NotFound }) },
     ],

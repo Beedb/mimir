@@ -8,14 +8,9 @@
 - **Campos estruturados** de cada tipo: revise em `src/systems/tormenta20/adapter.ts` se cobrem o que você
   quer registrar (ex.: atributos de armas, círculos de magia).
 
-## Fases seguintes (ainda não implementadas — exibidas como "em construção")
+## Fases
 
-| Fase | Módulo |
-|---|---|
-| 7 | Combate |
-| 8 | Biblioteca de Imagens, Mapas |
-
-As tabelas do banco para essas fases já existem.
+As oito fases planejadas estão implementadas. A página "em construção" continua disponível para módulos futuros.
 
 ## Especificações em aberto
 
@@ -31,6 +26,11 @@ As tabelas do banco para essas fases já existem.
   (não há regra genérica confiável); "Iniciar combate" leva as criaturas sorteadas ao gerenciador.
 - Combate: "Anterior" volta o turno, mas não devolve rodadas já descontadas dos efeitos (use o histórico para
   desfazer). Daggerheart não tem rolagem de iniciativa: o padrão é ordem livre. Sem mapa/VTT.
+- Imagens: o corte é feito por números (% da imagem), sem recorte arrastando na prévia. Excluir uma imagem
+  mantém o arquivo guardado (para desfazer); arquivos órfãos só saem ao restaurar um backup sem eles.
+  "Onde é usada" cobre mapas; retratos de fichas e NPCs continuam sendo imagens próprias (não vêm da biblioteca).
+- Mapas: sem grade, tokens, névoa de guerra ou medição de distância (não é VTT). A "visão dos jogadores" é
+  uma prévia na mesma tela — não há compartilhamento em tempo real com outros dispositivos.
 - Combate: criaturas e NPCs entram com os valores do pacote/ficha (PV, PM, Defesa...); ataques e habilidades não
   são automatizados — consulte o assunto pelo link do nome.
 - NPC gerado não recebe estatísticas: a ficha avançada é preenchida à mão ou copiada de uma ameaça do pacote.

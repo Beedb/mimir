@@ -8,11 +8,6 @@ test('carrega o painel e navega para o armário', async ({ page }) => {
   await expect(page.getByText('O armário está vazio')).toBeVisible();
 });
 
-test('módulo planejado mostra o aviso de construção', async ({ page }) => {
-  await page.goto('./#/mapas');
-  await expect(page.getByText(/Fase 8/).first()).toBeVisible();
-});
-
 test('cria um pacote pelo modelo T20 e ele persiste após recarregar', async ({ page }) => {
   await page.goto('./#/pacotes');
   await page.getByRole('button', { name: 'Criar pacote a partir do modelo T20' }).click();

@@ -56,13 +56,19 @@ npm run test:e2e   # testes de ponta a ponta (Playwright)
   rodadas, PV/PM/fadiga com dano, cura e temporário (aceita fórmulas), condições dos pacotes e efeitos com
   duração, fora de combate/oculto, registro, combatentes de fichas (sincronização opcional), NPCs, criaturas
   dos pacotes ou avulsos; encontros do gerador viram combate com um clique.
+- **Imagens** (`#/imagens`): biblioteca central com pastas, tags, favoritas e busca; detecção de duplicatas
+  pelo conteúdo; rotação, espelho e corte não destrutivos (o original é preservado) com miniaturas; downloads
+  do original e da versão editada; indicação de onde cada imagem é usada.
+- **Mapas** (`#/mapas`): visualizador com zoom, arrastar e tela cheia; camadas com cor e visibilidade;
+  marcadores com ícone, nota, visibilidade (público, privado, só o mestre) e ligações para outros mapas,
+  marcadores, NPCs, personagens, combates, regras e links; submapas; visão do mestre × visão dos jogadores.
 - **Configurações**: aparência/temas, acessibilidade, pesquisa, arquivos, regras, documentos, armazenamento.
 - **Dados**: backup completo/seletivo com checksum, restauração com análise de conflitos e backup de segurança,
   histórico com desfazer, armazenamento persistente.
 - **PWA**: instala e funciona offline.
 - Rolador rápido de dados (`Ctrl+Shift+D`).
 
-Módulos ainda não implementados aparecem como "em construção" com a fase prevista — nada é simulado.
+Todas as fases planejadas estão implementadas; lacunas conhecidas ficam em `docs/pendencias.md`.
 
 ## Documentação
 

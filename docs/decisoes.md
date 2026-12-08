@@ -39,3 +39,11 @@ próprio usuário; resultados são temporários até serem salvos. Encontros nã
 não conhece regras: iniciativa (fórmula e campo), recursos rastreados e estatísticas exibidas vêm do adaptador
 (`adapter.combat`), das fichas e dos pacotes. Sistemas sem rolagem de iniciativa usam ordem livre. A sincronização
 com a ficha é opcional por combatente e grava apenas recursos (atual/temporário) e condições.
+
+**ADR‑16 — Imagens não destrutivas e deduplicadas.** O arquivo original nunca é alterado: rotação, espelho e
+corte ficam em `edit` e são aplicados ao exibir/exportar; a miniatura é regenerada. Duplicatas são detectadas
+pelo SHA-256 do conteúdo, e o mesmo arquivo é compartilhado entre registros.
+
+**ADR‑17 — Mapas sem VTT.** Marcadores usam coordenadas relativas (0–1) à imagem, então trocar a resolução
+não os desloca. Visibilidade em dois níveis (camada e marcador); a visão dos jogadores é um filtro local, sem
+sincronização entre dispositivos.
