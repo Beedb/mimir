@@ -20,9 +20,11 @@ domínio, armas/armadura e subir de nível.
   subclasse, ancestralidade, comunidade, distribuição de atributos, armas/armadura do 1º patamar (lidas das
   tabelas do pacote), Experiências e cartas de domínio; ficha com Evasão, Proficiência, limiares, PV, PF,
   Esperança, PA, ataques (Proficiência × dado da arma, teste 2d12 + atributo) e bloco de Experiências. Os números
-  ficam em `rules` do pacote (script do Obsidian, v0.2.0), cada um com o trecho do livro de onde veio. Falta:
-  cartas de domínio transcritas (hoje são anotadas pelo nome) e avanços de nível aplicados com clique (hoje o
-  diálogo lembra as regras e os avanços entram como modificadores em Ajustes).
+  ficam em `rules` do pacote (script do Obsidian, v0.2.0), cada um com o trecho do livro de onde veio. As cartas
+  de domínio vêm do pacote (entradas `carta-dominio`, com domínio, nível, tipo e custo de troca) e o criador
+  oferece as dos domínios da classe. Falta: efeitos numéricos das cartas aplicados na ficha (hoje entram como
+  habilidades com o texto) e avanços de nível aplicados com clique (hoje o diálogo lembra as regras e os avanços
+  entram como modificadores em Ajustes).
 
 ### B. Progressão automática do Tormenta20
 Aplicar as escolhas de progressão (`choices`) ao subir de nível, verificar pré-requisitos de poderes e somar
