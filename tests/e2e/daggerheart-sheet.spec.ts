@@ -13,7 +13,7 @@ test('cria um personagem de Daggerheart com pacote fictício', async ({ page }) 
   await expect(page.getByText('Novo personagem • Daggerheart')).toBeVisible();
   // Passos do livro: classe, herança, atributos, informações, equipamento, origem (nome), Experiências, cartas, vínculos, revisão.
   await page.getByRole('option', { name: /Vigia de Teste/ }).click();
-  await page.getByLabel('Subclasse').selectOption('Atalaia');
+  await page.getByLabel('Atalaia').check();
   await page.getByRole('button', { name: /Próximo: Herança/ }).click();
   await page.getByRole('option', { name: /Povo de Ensaio/ }).click();
   await page.getByRole('option', { name: /Vila de Ensaio/ }).click();

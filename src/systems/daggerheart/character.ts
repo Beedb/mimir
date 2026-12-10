@@ -63,6 +63,31 @@ export function subclassesOf(entry: Entry | undefined): string[] {
   return (sec?.sections ?? []).map((s) => s.title);
 }
 
+export interface DhSubclass {
+  name: string;
+  /** Texto de abertura da subclasse (lema e atributo de conjuração). */
+  intro: string;
+  /** Habilidades fundamentais: as que o personagem recebe ao escolher a subclasse. */
+  foundation: { title: string; content: string }[];
+  /** Especialização e maestria: chegam com os avanços de nível. */
+  later: { title: string; content: string }[];
+}
+
+/** Subclasses com o texto de cada uma, para a prévia no criador. */
+export function subclassDetails(entry: Entry | undefined): DhSubclass[] {
+  const sec = entry?.sections?.find((s) => normalizeSearch(s.title).startsWith('subclasses'));
+  return (sec?.sections ?? []).map((s) => {
+    const parts = (s.sections ?? []).map((x) => ({ title: x.title, content: x.content ?? '' }));
+    const isFoundation = (t: string) => normalizeSearch(t).includes('fundamenta');
+    return {
+      name: s.title,
+      intro: s.content ?? '',
+      foundation: parts.filter((x) => isFoundation(x.title)),
+      later: parts.filter((x) => !isFoundation(x.title)),
+    };
+  });
+}
+
 /**
  * Perguntas de origem e de vínculo da classe: listas sob "**Perguntas de Origem**" e
  * "**Vínculos**" (callouts do guia da classe), em qualquer seção do assunto.

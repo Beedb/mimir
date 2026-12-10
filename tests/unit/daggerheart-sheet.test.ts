@@ -4,7 +4,7 @@ import type { SystemRules } from '@/core/characters/systemRules';
 import type { CharacterRecord } from '@/core/characters/types';
 import { newCharacter } from '@/core/characters/repository';
 import type { ResolvedContent } from '@/core/packages/repository';
-import { attributeArray, classItemOptions, classQuestions, computeDhSheet, domainCards, subclassesOf } from '@/systems/daggerheart/character';
+import { attributeArray, classItemOptions, classQuestions, computeDhSheet, domainCards, subclassDetails, subclassesOf } from '@/systems/daggerheart/character';
 import { abilityBonus, dhEquipment, itemFromEquipment, parseMarkdownTable } from '@/systems/daggerheart/equipment';
 
 // Dados fictícios: as fórmulas têm o mesmo formato das do pacote, com números de teste.
@@ -101,6 +101,35 @@ describe('fichas de Daggerheart (dados fictícios)', () => {
     expect(sheet.issues).toEqual([]);
     expect(subclassesOf(rules.contents[0]!.data)).toEqual(['Trilha Alfa', 'Trilha Beta']);
     expect(attributeArray(rules)).toEqual([3, 0, 0, 0, 0, -3]);
+  });
+
+  it('subclassDetails separa as habilidades fundamentais das que chegam com os níveis', () => {
+    const entry = {
+      ...rules.contents[0]!.data,
+      sections: [
+        {
+          id: 'sub',
+          title: 'Subclasses de Andarilho',
+          sections: [
+            {
+              id: 'a',
+              title: 'Trilha Alfa',
+              content: '*Lema de teste.*',
+              sections: [
+                { id: 'f', title: 'Habilidades Fundamentais', content: '**Passo Leve:** texto fictício.' },
+                { id: 'e', title: 'Habilidade de Especialização', content: 'Outro texto.' },
+                { id: 'm', title: 'Habilidade de Maestria', content: 'Mais um.' },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const [alfa] = subclassDetails(entry);
+    expect(alfa!.name).toBe('Trilha Alfa');
+    expect(alfa!.intro).toBe('*Lema de teste.*');
+    expect(alfa!.foundation.map((x) => x.title)).toEqual(['Habilidades Fundamentais']);
+    expect(alfa!.later.map((x) => x.title)).toEqual(['Habilidade de Especialização', 'Habilidade de Maestria']);
   });
 
   it('nível muda Proficiência, limiares e dados de dano; sinaliza erros', () => {

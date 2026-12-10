@@ -27,6 +27,15 @@
 .pickItem:hover { border-color: var(--gold); }
 .pickItemActive { border-color: var(--gold); background: var(--gold-soft); }
 .pickTitle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-weight: 600; }
+.subclassGroup { border: 0; padding: 0; margin: var(--space-3) 0 0; min-width: 0; }
+.subclassGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); align-items: start; }
+.subclassCard { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elevated); font-size: var(--text-sm); }
+.subclassCardActive { border-color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
+.subclassName { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-display); font-size: var(--text-lg); cursor: pointer; }
+.subclassPart { margin: var(--space-2) 0 var(--space-1); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+.subclassCard details summary { cursor: pointer; color: var(--text-muted); }
+.subclassCard :global(.prose) { font-size: var(--text-base); line-height: 1.5; }
+.subclassCard :global(.prose) ul { margin: var(--space-1) 0; padding-left: var(--space-4); }
 .pickSummary { font-size: var(--text-xs); color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-1) 0; }
 .chipX { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font: inherit; }

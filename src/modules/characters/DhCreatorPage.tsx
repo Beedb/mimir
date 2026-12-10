@@ -12,7 +12,7 @@ import { contentsOfType, findContent, type SystemRules } from '@/core/characters
 import type { CharacterRecord } from '@/core/characters/types';
 import { notify } from '@/core/notifications/notify';
 import type { SystemAdapter } from '@/systems/types';
-import { attributeArray, classDomains, classItemOptions, classQuestions, DH_ATTRS, domainCards, subclassesOf } from '@/systems/daggerheart/character';
+import { attributeArray, classDomains, classItemOptions, classQuestions, DH_ATTRS, domainCards, subclassDetails } from '@/systems/daggerheart/character';
 import { dhEquipment, itemFromEquipment, type DhEquipment } from '@/systems/daggerheart/equipment';
 import { Button, ButtonLink, Card, Field, Markdown, PageHeader, Select, TextArea, TextInput, uiStyles } from '@/shared/components/uiAll';
 import { createId } from '@/shared/utilities/ids';
@@ -69,7 +69,7 @@ export function DhCreatorPage({
   const ancestries = contentsOfType(rules, 'ancestralidade');
   const communities = contentsOfType(rules, 'comunidade');
   const classRc = findContent(rules, draft.classes[0]?.uid);
-  const subclasses = subclassesOf(classRc?.data);
+  const subclasses = subclassDetails(classRc?.data);
   const domains = classDomains(classRc?.data);
   const questions = classQuestions(classRc?.data);
   const itemOptions = classItemOptions(classRc?.data);
@@ -171,17 +171,41 @@ export function DhCreatorPage({
                   <p className={uiStyles.muted}>
                     Domínios: {domains.join(' e ') || '—'} • Evasão inicial {String(classRc.data.mechanics?.fields?.evasaoInicial ?? '—')} • PV iniciais {String(classRc.data.mechanics?.fields?.pvIniciais ?? '—')}
                   </p>
-                  <Field label="Subclasse" htmlFor="c-sub">
-                    <Select id="c-sub" value={draft.subclass?.name ?? ''} onChange={(e) => set({ subclass: e.target.value ? { uid: classRc.uid, name: e.target.value } : undefined })}>
-                      <option value="">—</option>
-                      {subclasses.map((x) => (
-                        <option key={x} value={x}>
-                          {x}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
                   {classRc.data.summary && <Markdown source={classRc.data.summary} />}
+                  <fieldset className={s.subclassGroup}>
+                    <legend className={s.subTitle}>Subclasse</legend>
+                    <div className={s.subclassGrid}>
+                      {subclasses.map((x) => {
+                        const on = draft.subclass?.name === x.name;
+                        return (
+                          <div key={x.name} className={cx(s.subclassCard, on && s.subclassCardActive)}>
+                            <label className={s.subclassName}>
+                              <input type="radio" name="dh-subclasse" checked={on} onChange={() => set({ subclass: { uid: classRc.uid, name: x.name } })} />
+                              {x.name}
+                            </label>
+                            {x.intro && <Markdown source={x.intro} />}
+                            {x.foundation.map((f) => (
+                              <div key={f.title}>
+                                <h4 className={s.subclassPart}>{f.title}</h4>
+                                <Markdown source={f.content} />
+                              </div>
+                            ))}
+                            {x.later.length > 0 && (
+                              <details>
+                                <summary>Ao subir de nível: {x.later.map((f) => f.title).join(' e ')}</summary>
+                                {x.later.map((f) => (
+                                  <div key={f.title}>
+                                    <h4 className={s.subclassPart}>{f.title}</h4>
+                                    <Markdown source={f.content} />
+                                  </div>
+                                ))}
+                              </details>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
                 </>
               ) : (
                 <p className={uiStyles.muted}>Escolha uma classe.</p>
