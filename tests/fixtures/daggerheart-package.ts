@@ -22,6 +22,7 @@ export function daggerheartTestPackage(): PackageInput {
       { id: 'classes', name: 'Classes', order: 1 },
       { id: 'povos', name: 'Povos', order: 2 },
       { id: 'equipamento', name: 'Equipamento', order: 3 },
+      { id: 'cartas', name: 'Cartas', order: 4 },
     ],
     entries: [
       {
@@ -36,6 +37,8 @@ export function daggerheartTestPackage(): PackageInput {
       { id: 'vila-dh', type: 'comunidade', title: 'Vila de Ensaio', category: 'povos', sections: [] },
       { id: 'armas-principais', type: 'regra', title: 'Armas de Ensaio', category: 'equipamento', sections: [{ id: 'p1', title: '1º Patamar (Nível 1)', content: weaponTable }] },
       { id: 'armaduras', type: 'regra', title: 'Armaduras de Ensaio', category: 'equipamento', sections: [{ id: 'p1', title: '1º Patamar (Nível 1)', content: armorTable }] },
+      { id: 'carta-nevoa-1', type: 'carta-dominio', title: 'Véu de Ensaio', category: 'cartas', sections: [], mechanics: { fields: { dominio: 'Névoa', nivel: 1 } } },
+      { id: 'carta-pedra-2', type: 'carta-dominio', title: 'Muralha de Ensaio', category: 'cartas', sections: [], mechanics: { fields: { dominio: 'Pedra', nivel: 2 } } },
     ],
     rules: {
       formulas: {
@@ -50,8 +53,22 @@ export function daggerheartTestPackage(): PackageInput {
         armaduraMax: 'equipamento.armadura',
         experienciasIniciais: '2',
         experienciaValor: '1',
+        patamar: 'if(nivel >= 2, 2, 1)',
+        nivelMaximo: '3',
+        avancosPorNivel: '2',
       },
-      tables: [{ id: 'distribuicao-atributos', title: 'Distribuição', columns: ['Modificador'], rows: ['+1', '+1', '0', '0', '0', '-1'].map((v) => ({ cells: [v] })) }],
+      tables: [
+        { id: 'distribuicao-atributos', title: 'Distribuição', columns: ['Modificador'], rows: ['+1', '+1', '0', '0', '0', '-1'].map((v) => ({ cells: [v] })) },
+        {
+          id: 'avancos',
+          title: 'Opções de avanço',
+          columns: ['Opção', 'Texto', '2º', '3º', '4º', 'Escolhas'],
+          rows: [
+            ['pv', 'Mais vida de ensaio', '1', '0', '0', '1'],
+            ['evasao', 'Mais esquiva de ensaio', '1', '0', '0', '1'],
+          ].map((cells) => ({ cells })),
+        },
+      ],
       resources: [
         { id: 'pv', name: 'PV', max: 'pvMax' },
         { id: 'fadiga', name: 'PF', max: 'fadigaMax' },

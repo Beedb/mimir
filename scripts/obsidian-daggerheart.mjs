@@ -25,7 +25,7 @@ if (!ROOT || !OUT) {
   console.error('Uso: node scripts/obsidian-daggerheart.mjs "<pasta Daggerheart>" "<saida.json>"');
   process.exit(1);
 }
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const SUMARIO = '0 - Sumario/Sumario.md';
 
 // ---------------------------------------------------------------- utilidades
@@ -631,9 +631,33 @@ const rules = {
     // Duas Experiências iniciais com +2.
     experienciasIniciais: '2',
     experienciaValor: '2',
+    // Patamares de Jogo: 1º = nível 1; 2º = 2 a 4; 3º = 5 a 7; 4º = 8 a 10. A conquista vem no
+    // primeiro nível de cada patamar (2, 5 e 8).
+    patamar: 'if(nivel >= 8, 4, if(nivel >= 5, 3, if(nivel >= 2, 2, 1)))',
+    nivelMaximo: '10',
+    // Opções de avanço: duas a cada nível.
+    avancosPorNivel: '2',
   },
   tables: [
     { id: 'distribuicao-atributos', title: 'Distribuição de modificadores de atributo', columns: ['Modificador'], rows: ['+2', '+1', '+1', '0', '0', '-1'].map((v) => ({ cells: [v] })) },
+    // Opções de Avanço do guia de classe (Subindo de Nível): espaços de marcação por patamar e
+    // quantas das escolhas do nível a opção gasta (as caixas em negrito marcam as duas).
+    {
+      id: 'avancos',
+      title: 'Opções de avanço',
+      columns: ['Opção', 'Texto', '2º patamar', '3º patamar', '4º patamar', 'Escolhas gastas'],
+      rows: [
+        ['atributos', 'Escolha dois atributos desmarcados, os marque e receba um bônus de +1 em cada.', '3', '3', '3', '1'],
+        ['pv', 'Aumente seus PV em 1 permanentemente.', '2', '2', '2', '1'],
+        ['pf', 'Aumente seus PF em 1 permanentemente.', '2', '2', '2', '1'],
+        ['experiencias', 'Receba +1 em duas Experiências permanentemente.', '1', '1', '1', '1'],
+        ['carta', 'Escolha uma nova carta de domínio de um domínio ao qual você tem acesso e de um nível igual ou menor que o seu.', '1', '1', '1', '1'],
+        ['evasao', 'Aumente sua Evasão em +1 permanentemente.', '1', '1', '1', '1'],
+        ['subclasse', 'Pegue sua carta de subclasse aprimorada. Em seguida, corte a opção de multiclasse deste patamar.', '0', '1', '1', '1'],
+        ['proficiencia', 'Aumente sua Proficiência em +1.', '0', '1', '1', '2'],
+        ['multiclasse', 'Multiclasse: escolha uma classe adicional para o seu personagem. Em seguida, corte “Pegue uma carta de subclasse aprimorada” e a outra opção de multiclasse nesta ficha.', '0', '1', '1', '2'],
+      ].map((cells) => ({ cells })),
+    },
   ],
   resources: [
     { id: 'pv', name: 'Pontos de Vida', max: 'pvMax' },

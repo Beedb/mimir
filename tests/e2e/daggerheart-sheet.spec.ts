@@ -41,4 +41,17 @@ test('cria um personagem de Daggerheart com pacote fictício', async ({ page }) 
   await expect(page.getByLabel('Experiência', { exact: true })).toHaveValue('Sentinela');
   await page.getByTitle('Rolar Instinto').click();
   await expect(page.getByRole('complementary', { name: 'Rolagens' }).getByText('Teste de Instinto')).toBeVisible();
+
+  // Subir de nível: conquista, dois avanços e a carta do nível, aplicados de uma vez.
+  await page.getByRole('button', { name: 'Subir de nível' }).click();
+  const lv = page.getByRole('dialog', { name: /Subir para o nível 2/ });
+  await expect(lv.getByRole('button', { name: 'Subir de nível' })).toBeDisabled();
+  await lv.getByLabel('Experiência nova').fill('Vigília');
+  await lv.getByLabel('Mais vida de ensaio — espaço 1').check();
+  await lv.getByLabel('Mais esquiva de ensaio — espaço 1').check();
+  await lv.getByLabel('Carta nova').selectOption({ label: 'Muralha de Ensaio (Pedra, nível 2)' });
+  await lv.getByRole('button', { name: 'Subir de nível' }).click();
+  await expect(lv).toBeHidden();
+  await expect(page.getByLabel('Pontos de Vida: 5 de 5')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Muralha de Ensaio' })).toBeVisible();
 });

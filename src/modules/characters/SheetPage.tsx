@@ -20,6 +20,7 @@ import { BLOCK_COMPONENTS, DerivedStats, type BlockProps } from './components/Sh
 import { PortraitImg, PortraitPicker } from '@/modules/images/Portrait';
 import { initialTargeting, type TargetingData } from './components/TargetPanel';
 import { AdjustmentsDialog, HistoryDialog, LevelUpDialog } from './components/SheetDialogs';
+import { DhLevelUpDialog } from './components/DhLevelUpDialog';
 import { signed, useComputedSheet, useSystemRules } from './useCharacterData';
 import s from './characters.module.css';
 
@@ -301,7 +302,11 @@ export function SheetPage() {
 
       <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} character={c} />
       <AdjustmentsDialog open={dialog === 'adjust'} onClose={() => setDialog(null)} {...props} />
-      <LevelUpDialog open={dialog === 'level'} onClose={() => setDialog(null)} {...props} />
+      {adapter.character?.creator === 'daggerheart' ? (
+        <DhLevelUpDialog open={dialog === 'level'} onClose={() => setDialog(null)} {...props} />
+      ) : (
+        <LevelUpDialog open={dialog === 'level'} onClose={() => setDialog(null)} {...props} />
+      )}
     </div>
   );
 }

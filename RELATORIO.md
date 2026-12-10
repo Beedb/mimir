@@ -40,7 +40,10 @@ quando sai versão nova ("Atualizar agora").
   - armas e armaduras lidas das tabelas do pacote;
   - cartas de domínio escolhidas do pacote, filtradas pelos domínios da classe e pelo nível;
   - item da classe vai para o inventário;
-  - perguntas de origem e vínculos vão para a história.
+  - perguntas de origem e vínculos vão para a história;
+  - prévia de cada subclasse no criador;
+  - subir de nível de uma vez: conquistas do patamar, opções de avanço marcadas como no guia de classe
+    (inclusive multiclasse), limiares, carta de domínio do nível e troca opcional.
 - **B. Progressão do Tormenta20:** as escolhas do pacote aparecem ao subir de nível. Além disso:
   - pré-requisitos em texto são conferidos;
   - o custo dos aprimoramentos de magias é somado;
@@ -59,7 +62,7 @@ e **não são distribuídos** porque contêm texto dos livros.
 
 | Pacote | Versão | Entradas | Conteúdo |
 |---|---|---|---|
-| `daggerheart-basico.json` | 0.2.0 | 454 | 71 regras, 9 classes, 18 ancestralidades, 9 comunidades, 133 adversários, 19 ambientes, 6 cenários e 189 cartas de domínio |
+| `daggerheart-basico.json` | 0.3.0 | 454 | 71 regras, 9 classes, 18 ancestralidades, 9 comunidades, 133 adversários, 19 ambientes, 6 cenários e 189 cartas de domínio |
 | `tormenta20-basico.json` | 1.16.0 | 1295 | 17 raças, 14 classes, 35 origens, 20 divindades, 29 perícias, 493 poderes, 198 magias, 80 ameaças, 154 itens mágicos, equipamento, locais e regras |
 
 Os geradores ficam em `scripts/`:
@@ -83,8 +86,6 @@ O pacote do Daggerheart sai sem avisos e sem pendências. No cofre:
 
 ### Daggerheart
 
-- **Subir de nível com clique.** Hoje o diálogo só lembra as regras, e os avanços entram à mão como
-  modificadores em Ajustes.
 - **Efeitos das cartas de domínio na ficha.** As cartas entram como habilidades com o texto, mas os números
   delas (bônus, custos) não são aplicados.
 - **Personagem sem armadura.** Os limiares mostram só o nível, porque a regra para isso não está no pacote.

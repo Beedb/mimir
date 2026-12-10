@@ -267,7 +267,7 @@ export const daggerheartCharacter: CharacterSupport = {
   labels: { race: 'Ancestralidade', origin: 'Comunidade', deity: null, subclass: 'Subclasse' },
   creator: 'daggerheart',
   levelUpHint:
-    'Ao subir de nível, siga “Subindo de Nível”: conquistas do patamar (níveis 2, 5 e 8), dois avanços e uma nova carta de domínio. Proficiência e limiares são recalculados pelo nível; registre os avanços escolhidos em Ajustes (modificadores) e as Experiências novas no bloco de Experiências.',
+    'Subir de nível segue “Subindo de Nível”: conquistas do patamar, duas opções de avanço marcadas como no guia de classe e uma carta de domínio nova.',
   computeSheet(c, rules, opts = {}) {
     return computeDhSheet(c, rules, opts.missing ?? 'zero');
   },

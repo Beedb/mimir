@@ -108,7 +108,13 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio vêm do pacote
-  (`carta-dominio`) e entram na ficha como habilidades com o texto, sem efeitos numéricos aplicados; avanços de nível entram à mão (modificadores em Ajustes); sem armadura equipada
+  (`carta-dominio`) e entram na ficha como habilidades com o texto, sem efeitos numéricos aplicados. Subir de nível aplica as conquistas
+  do patamar (Experiência nova, marcações de atributos apagadas), as opções de avanço da tabela `avancos` do pacote
+  (espaços por patamar; proficiência e multiclasse gastam as duas escolhas; subclasse e multiclasse se cortam), a
+  carta do nível e a troca opcional; as marcações ficam em `choices` (`dh.avancos.<patamar>`,
+  `dh.atributosMarcados`, `dh.subclasse`, `dh.multiclasse`). Multiclasse não soma nível à classe nova: grava a
+  classe, o domínio (cartas até a metade do nível, arredondada para cima) e a carta fundamental como habilidades;
+  sem armadura equipada
   os limiares mostram só o nível (a regra para personagem sem armadura não está no pacote). Os rótulos dos campos ("Patamar", "Pontos de fadiga", "Limiares de dano"…) devem ser
   conferidos com a edição em português usada. O script do Obsidian converte as imagens de "0 - Sumario/Images" (WebP, até
   1000 px) e lê as fichas de adversários/ambientes no formato do "Modelo de formatação (DeepSeek)" — a linha

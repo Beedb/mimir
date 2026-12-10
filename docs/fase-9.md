@@ -22,9 +22,10 @@ domínio, armas/armadura e subir de nível.
   Esperança, PA, ataques (Proficiência × dado da arma, teste 2d12 + atributo) e bloco de Experiências. Os números
   ficam em `rules` do pacote (script do Obsidian, v0.2.0), cada um com o trecho do livro de onde veio. As cartas
   de domínio vêm do pacote (entradas `carta-dominio`, com domínio, nível, tipo e custo de troca) e o criador
-  oferece as dos domínios da classe. Falta: efeitos numéricos das cartas aplicados na ficha (hoje entram como
-  habilidades com o texto) e avanços de nível aplicados com clique (hoje o diálogo lembra as regras e os avanços
-  entram como modificadores em Ajustes).
+  oferece as dos domínios da classe. Subir de nível (pacote v0.3.0, `src/systems/daggerheart/levelUp.ts`):
+  conquistas do patamar, opções de avanço marcadas como no guia de classe (tabela `avancos` do pacote), limiares,
+  carta de domínio do nível e troca opcional, aplicados de uma vez. Falta: efeitos numéricos das cartas aplicados
+  na ficha (hoje entram como habilidades com o texto).
 
 ### B. Progressão automática do Tormenta20
 Aplicar as escolhas de progressão (`choices`) ao subir de nível, verificar pré-requisitos de poderes e somar
