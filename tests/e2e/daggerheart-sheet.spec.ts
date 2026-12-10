@@ -37,7 +37,7 @@ test('cria um personagem de Daggerheart com pacote fictício', async ({ page }) 
   await expect(page.getByLabel('Pontos de Vida: 4 de 4')).toBeVisible();
   await expect(page.getByLabel('Esperança: 1 de 4')).toBeVisible();
   await expect(page.getByLabel('Pontos de Armadura: 2 de 2')).toBeVisible();
-  await expect(page.getByText('Atalaia')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Atalaia' })).toBeVisible();
   await expect(page.getByLabel('Experiência', { exact: true })).toHaveValue('Sentinela');
   await page.getByTitle('Rolar Instinto').click();
   await expect(page.getByRole('complementary', { name: 'Rolagens' }).getByText('Teste de Instinto')).toBeVisible();

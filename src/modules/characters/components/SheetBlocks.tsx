@@ -4,14 +4,13 @@
  */
 import { finalSpellCost } from '@/systems/spellCost';
 import { DAMAGE_TYPES, damageTaken, type DamageSave } from '@/systems/damage';
-import { PortraitImg, PortraitPicker } from '@/modules/images/Portrait';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useConfirm } from '@/app/providers/ConfirmProvider';
 import type { SystemRules } from '@/core/characters/systemRules';
 import type { CharacterRecord, InventoryItem } from '@/core/characters/types';
 import type { ComputedSheet, SystemAdapter } from '@/systems/types';
-import { Badge, Button, Checkbox, Dialog, Icon, Markdown, Select, TextInput, uiStyles } from '@/shared/components/uiAll';
+import { Badge, Button, Checkbox, Dialog, Markdown, Select, TextInput, uiStyles } from '@/shared/components/uiAll';
 import { createId, normalizeSearch, nowIso } from '@/shared/utilities/ids';
 import { cx } from '@/shared/utilities/cx';
 import { abilityFromContent, customItem, itemFromContent, spellFromContent } from '../helpers';
@@ -56,19 +55,8 @@ function NameLink({ system, uid, children }: { system: string; uid?: string; chi
 export function IdentityBlock({ c, sheet, update, adapter }: BlockProps) {
   const labels = adapter.character?.labels ?? {};
   const [milestone, setMilestone] = useState('');
-  const [picking, setPicking] = useState(false);
   return (
     <div className={s.identity}>
-      <button type="button" className={s.portrait} title="Trocar retrato" aria-label="Retrato" onClick={() => setPicking(true)}>
-        <PortraitImg record={c} alt={`Retrato de ${c.name}`} fallback={<Icon name="person" size={40} />} />
-      </button>
-      <PortraitPicker
-        open={picking}
-        onClose={() => setPicking(false)}
-        current={c.portraitImageId}
-        onPick={(v) => void update(v, 'Retrato alterado')}
-        onRemove={() => void update({ portrait: undefined, portraitImageId: undefined }, 'Retrato removido')}
-      />
       <div className={s.formGrid}>
         <label className={s.inlineField}>
           <span>Nome</span>
@@ -180,24 +168,95 @@ export function IdentityBlock({ c, sheet, update, adapter }: BlockProps) {
         </div>
       )}
       {c.concept && <p className={s.concept}>{c.concept}</p>}
-      <span className={uiStyles.muted}>{adapter.name}</span>
     </div>
   );
 }
 
+// ---------- Valores derivados (coluna lateral) ----------
+
+export function DerivedStats({ sheet, adapter }: BlockProps) {
+  const derived = adapter.derivedKeys.filter((k) => k.key in sheet.derived.values && !['pvMax', 'pmMax', 'meioNivel'].includes(k.key));
+  if (!derived.length) return null;
+  return (
+    <section className={s.sideSection} aria-label="Valores">
+      <h2 className={s.sideTitle}>Valores</h2>
+      <div className={s.statRow}>
+        {derived.map((k) => {
+          const b = sheet.derived.breakdown[k.key];
+          const title = b ? `Base ${b.base}${b.modifiers.map((m) => `, ${m.source ?? ''} ${m.op} ${m.value}`).join('')}${b.overridden ? ' (valor manual)' : ''}` : undefined;
+          return (
+            <div key={k.key} className={cx(s.stat, b?.overridden && s.statOverridden)} title={title}>
+              <span className={s.statLabel}>{k.label}</span>
+              <span className={s.statValue}>{sheet.derived.values[k.key]}</span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // ---------- Atributos ----------
+
+/** Radar dos atributos: escala do menor valor (no mínimo −1) ao maior (no mínimo +2). */
+function AttributeRadar({ attrs }: { attrs: ComputedSheet['attributes'] }) {
+  const n = attrs.length;
+  const totals = attrs.map((a) => a.total);
+  const lo = Math.min(-1, ...totals);
+  const hi = Math.max(lo + 3, ...totals);
+  const cxr = 150;
+  const cyr = 140;
+  const R = 100;
+  const pt = (r: number, i: number) => {
+    const ang = (-90 + (360 / n) * i) * (Math.PI / 180);
+    return [cxr + r * Math.cos(ang), cyr + r * Math.sin(ang)] as const;
+  };
+  const ring = (f: number) => attrs.map((_, i) => pt(R * f, i).join(',')).join(' ');
+  const vals = attrs.map((a, i) => pt(Math.max(R * 0.08, ((a.total - lo) / (hi - lo)) * R), i));
+  return (
+    <svg className={s.radar} viewBox="0 0 300 280" role="img" aria-label={`Atributos: ${attrs.map((a) => `${a.abbr} ${signed(a.total)}`).join(', ')}`}>
+      <g className={s.radarGrid}>
+        {[1, 2 / 3, 1 / 3].map((f) => (
+          <polygon key={f} points={ring(f)} />
+        ))}
+        {attrs.map((a, i) => {
+          const [x, y] = pt(R, i);
+          return <line key={a.id} x1={cxr} y1={cyr} x2={x} y2={y} />;
+        })}
+      </g>
+      <polygon className={s.radarShape} points={vals.map((v) => v.join(',')).join(' ')} />
+      {vals.map(([x, y], i) => (
+        <circle key={attrs[i]!.id} className={s.radarDot} cx={x} cy={y} r={3.5} />
+      ))}
+      {attrs.map((a, i) => {
+        const [x, y] = pt(R + 22, i);
+        return (
+          <text key={a.id} className={s.radarLabel} x={x} y={y + 4} textAnchor="middle">
+            {a.abbr} {signed(a.total)}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
 
 export function AttributesBlock({ sheet, roll, update, c, adapter }: BlockProps) {
   const dice = adapter.character?.testDice ?? '1d20';
   const [editing, setEditing] = useState(false);
   return (
     <>
+      <div className={s.attrLayout}>
+      {sheet.attributes.length >= 3 && <AttributeRadar attrs={sheet.attributes} />}
       <div className={s.attrGrid}>
         {sheet.attributes.map((a) => (
           <div key={a.id} className={s.attr}>
             <button type="button" className={s.attrBtn} onClick={() => roll(`${dice} + ${a.total}`, `Teste de ${a.label}`)} title={`Rolar ${a.label}`}>
-              <span className={s.statLabel}>{a.abbr}</span>
+              <span className={s.attrName}>{a.label}</span>
               <span className={s.attrValue}>{signed(a.total)}</span>
+              <span className={s.attrBase}>
+                base {signed(a.base)}
+                {a.bonus ? ` · bônus ${signed(a.bonus)}` : ''}
+              </span>
             </button>
             {editing && (
               <div className={s.attrEdit}>
@@ -220,14 +279,19 @@ export function AttributesBlock({ sheet, roll, update, c, adapter }: BlockProps)
           </div>
         ))}
       </div>
-      <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditing(!editing)}>
+      </div>
+      <button type="button" className={s.textAction} onClick={() => setEditing(!editing)}>
         {editing ? 'Concluir edição' : 'Editar atributos'}
-      </Button>
+      </button>
     </>
   );
 }
 
 // ---------- Combate ----------
+
+/** Recursos pequenos (Esperança, Armadura…) viram marcadores; PV e o recurso de dano ficam com barra. */
+const showPips = (r: ComputedSheet['resources'][number], adapter: SystemAdapter) =>
+  r.id !== 'pv' && r.id !== adapter.character?.spellResource && r.max > 0 && r.max <= 12;
 
 export function CombatBlock({ c, sheet, adapter, update, roll, targeting }: BlockProps) {
   const confirm = useConfirm();
@@ -253,8 +317,6 @@ export function CombatBlock({ c, sheet, adapter, update, roll, targeting }: Bloc
     await update({ resources: { ...c.resources, [id]: { current, temp } } }, `${verb}: ${Math.abs(delta)} ${r.label} (${r.current} → ${current})`);
     setAmounts((a) => ({ ...a, [id]: '' }));
   };
-
-  const derived = adapter.derivedKeys.filter((k) => k.key in sheet.derived.values && !['pvMax', 'pmMax', 'meioNivel'].includes(k.key));
 
   // Dano sofrido com teste de resistência, Evasão, metades (Durão), RD por tipo e imunidades.
   const dmg = sheet.damage;
@@ -374,19 +436,6 @@ export function CombatBlock({ c, sheet, adapter, update, roll, targeting }: Bloc
           ))}
         </div>
       )}
-      <div className={s.statRow}>
-        {derived.map((k) => {
-          const b = sheet.derived.breakdown[k.key];
-          const title = b ? `Base ${b.base}${b.modifiers.map((m) => `, ${m.source ?? ''} ${m.op} ${m.value}`).join('')}${b.overridden ? ' (valor manual)' : ''}` : undefined;
-          return (
-            <div key={k.key} className={cx(s.stat, b?.overridden && s.statOverridden)} title={title}>
-              <span className={s.statLabel}>{k.label}</span>
-              <span className={s.statValue}>{sheet.derived.values[k.key]}</span>
-            </div>
-          );
-        })}
-      </div>
-
       {sheet.dcs && (
         <dl className={s.dcList} aria-label="Classes de dificuldade">
           <dt>CD dos efeitos</dt>
@@ -463,18 +512,37 @@ export function CombatBlock({ c, sheet, adapter, update, roll, targeting }: Bloc
         </div>
       )}
 
+      <div className={s.resGrid}>
       {sheet.resources.map((r) => (
-        <div key={r.id} className={s.resource}>
+        <div key={r.id} className={cx(s.resource, dmg?.resource === r.id && s.resourceWide)}>
           <div className={s.resourceHead}>
             <strong>{r.label}</strong>
             <span className={s.resourceValue} aria-label={`${r.label}: ${r.current} de ${r.max}`}>
-              {r.current}/{r.max}
+              {r.current} / {r.max}
               {r.temp > 0 && <Badge tone="accent">+{r.temp} temp.</Badge>}
             </span>
           </div>
-          <div className={s.bar} aria-hidden="true">
-            <span style={{ width: `${r.max > 0 ? Math.max(0, Math.min(100, (r.current / r.max) * 100)) : 0}%` }} />
-          </div>
+          {showPips(r, adapter) && r.id !== dmg?.resource ? (
+            <div className={s.pips} role="group" aria-label={`Marcar ${r.label}`}>
+              {Array.from({ length: r.max }, (_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={cx(s.pip, i < r.current && s.pipOn)}
+                  aria-label={`${r.label}: ${i + 1}`}
+                  aria-pressed={i < r.current}
+                  onClick={() => {
+                    const next = i + 1 === r.current ? i : i + 1;
+                    void update({ resources: { ...c.resources, [r.id]: { current: next, temp: r.temp } } }, `${r.label}: ${r.current} → ${next}`);
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className={s.bar} aria-hidden="true">
+              <span style={{ width: `${r.max > 0 ? Math.max(0, Math.min(100, (r.current / r.max) * 100)) : 0}%` }} />
+            </div>
+          )}
           <div className={s.resourceActions}>
             <TextInput
               type="number"
@@ -549,6 +617,7 @@ export function CombatBlock({ c, sheet, adapter, update, roll, targeting }: Bloc
           )}
         </div>
       ))}
+      </div>
 
       {targeting && sheet.attacks.length > 0 && <TargetPanel targeting={targeting} sheet={sheet} adapter={adapter} />}
 

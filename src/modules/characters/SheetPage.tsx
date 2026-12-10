@@ -16,7 +16,8 @@ import { Badge, Button, ButtonLink, Card, EmptyState, Select, TextInput, uiStyle
 import { downloadJson } from '@/shared/utilities/download';
 import { cx } from '@/shared/utilities/cx';
 import { characterFileName } from './CharactersPage';
-import { BLOCK_COMPONENTS, type BlockProps } from './components/SheetBlocks';
+import { BLOCK_COMPONENTS, DerivedStats, type BlockProps } from './components/SheetBlocks';
+import { PortraitImg, PortraitPicker } from '@/modules/images/Portrait';
 import { initialTargeting, type TargetingData } from './components/TargetPanel';
 import { AdjustmentsDialog, HistoryDialog, LevelUpDialog } from './components/SheetDialogs';
 import { signed, useComputedSheet, useSystemRules } from './useCharacterData';
@@ -36,6 +37,7 @@ export function SheetPage() {
   const [formula, setFormula] = useState('1d20');
   const [organizing, setOrganizing] = useState(false);
   const [dialog, setDialog] = useState<null | 'history' | 'adjust' | 'level'>(null);
+  const [picking, setPicking] = useState(false);
 
   const update = useCallback(
     async (patch: Partial<CharacterRecord>, summary: string) => {
@@ -112,58 +114,75 @@ export function SheetPage() {
   };
   const stateTone = sheet.state === 'valid' ? 'valid' : sheet.state;
   const stateLabel = sheet.state === 'valid' ? 'Válido' : sheet.state === 'warning' ? 'Atenção' : 'Inválido';
+  const heroLine = [c.classes.map((x) => (c.classes.length > 1 || x.levels !== c.level ? `${x.name} ${x.levels}` : x.name)).join(' / '), c.subclass?.name, c.race?.name, c.origin?.name]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div className={s.sheetPage}>
-      <header className={s.sheetHeader}>
-        <div>
-          <p className={s.eyebrow}>
-            {c.kind === 'template' ? 'Modelo' : 'Personagem'} • {adapter.name}
-          </p>
-          <h1 className={s.sheetTitle}>{c.name || 'Sem nome'}</h1>
-          <p className={uiStyles.muted}>
-            {[c.race?.name, c.classes.map((x) => `${x.name} ${x.levels}`).join(' / ')].filter(Boolean).join(' • ')} — nível {c.level}{' '}
-            <Badge tone={stateTone}>{stateLabel}</Badge>
-          </p>
+      <div className={s.sheetLayout}>
+      <div className={s.sheetSide}>
+        <div className={s.sideHead}>
+          <span>
+            {c.kind === 'template' ? 'Modelo · ' : ''}Nível {c.level}
+          </span>
+          <span>{adapter.name}</span>
         </div>
-        <div className={cx(s.sheetActions, s.noPrint)}>
-          <Button icon="dice" onClick={() => setRollsOpen(!rollsOpen)} aria-pressed={rollsOpen}>
+        <button type="button" className={s.heroPortrait} title="Trocar retrato" aria-label="Retrato" onClick={() => setPicking(true)}>
+          <PortraitImg record={c} alt={`Retrato de ${c.name}`} fallback={<span className={s.heroInitial}>{(c.name || '?').charAt(0).toUpperCase()}</span>} />
+        </button>
+        <PortraitPicker
+          open={picking}
+          onClose={() => setPicking(false)}
+          current={c.portraitImageId}
+          onPick={(v) => void update(v, 'Retrato alterado')}
+          onRemove={() => void update({ portrait: undefined, portraitImageId: undefined }, 'Retrato removido')}
+        />
+        <h1 className={s.sheetTitle}>{c.name || 'Sem nome'}</h1>
+        <p className={s.heroLine}>{heroLine || 'Sem classe escolhida'}</p>
+        <p className={s.heroMeta}>
+          {c.player ? `Jogador: ${c.player}` : null} <Badge tone={stateTone}>{stateLabel}</Badge>
+        </p>
+        <div className={cx(s.heroActions, s.noPrint)}>
+          <button type="button" className={s.textAction} onClick={() => setRollsOpen(!rollsOpen)} aria-pressed={rollsOpen}>
             Rolagens
-          </Button>
-          <Button icon="star" onClick={() => setDialog('level')}>
+          </button>
+          <button type="button" className={s.textAction} onClick={() => setDialog('level')}>
             Subir de nível
-          </Button>
-          <Button icon="settings" onClick={() => setDialog('adjust')}>
+          </button>
+          <button type="button" className={s.textAction} onClick={() => setDialog('adjust')}>
             Ajustes
-          </Button>
-          <Button icon="history" onClick={() => setDialog('history')}>
+          </button>
+          <button type="button" className={s.textAction} onClick={() => setDialog('history')}>
             Histórico
-          </Button>
-          <Button icon="grid" onClick={() => setOrganizing(!organizing)} aria-pressed={organizing}>
+          </button>
+          <button type="button" className={s.textAction} onClick={() => setOrganizing(!organizing)} aria-pressed={organizing}>
             {organizing ? 'Concluir' : 'Organizar'}
-          </Button>
-          <Button icon="printer" iconOnly onClick={() => window.print()}>
+          </button>
+          <button type="button" className={s.textAction} onClick={() => window.print()}>
             Imprimir
-          </Button>
-          <Button icon="download" iconOnly onClick={() => downloadJson(exportCharacter(c), characterFileName(c), settings.files.exportPretty)}>
+          </button>
+          <button type="button" className={s.textAction} onClick={() => downloadJson(exportCharacter(c), characterFileName(c), settings.files.exportPretty)}>
             Exportar JSON
-          </Button>
-          <Button
-            icon="copy"
-            iconOnly
+          </button>
+          <button
+            type="button"
+            className={s.textAction}
             onClick={async () => {
               await duplicateCharacter(c, { kind: c.kind === 'template' ? 'character' : 'template', name: c.name });
               notify.success(c.kind === 'template' ? 'Personagem criado a partir do modelo.' : 'Modelo salvo.');
             }}
           >
             {c.kind === 'template' ? 'Criar personagem deste modelo' : 'Salvar como modelo'}
-          </Button>
-          <Button variant="ghost" icon="list" iconOnly onClick={() => navigate('/personagens')}>
+          </button>
+          <button type="button" className={s.textAction} onClick={() => navigate('/personagens')}>
             Todos os personagens
-          </Button>
+          </button>
         </div>
-      </header>
+        <DerivedStats {...props} />
+      </div>
 
+      <div className={s.sheetMain}>
       {organizing && (
         <Card className={cx(s.organizer, s.noPrint)}>
           <label className={s.inlineField}>
@@ -275,6 +294,9 @@ export function SheetPage() {
             {!rolls.length && <p className={uiStyles.muted}>Clique em atributos, perícias ou ataques para rolar. Todas as rolagens ficam no histórico.</p>}
           </aside>
         )}
+      </div>
+
+      </div>
       </div>
 
       <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} character={c} />
