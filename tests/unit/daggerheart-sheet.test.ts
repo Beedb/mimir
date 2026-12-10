@@ -4,7 +4,7 @@ import type { SystemRules } from '@/core/characters/systemRules';
 import type { CharacterRecord } from '@/core/characters/types';
 import { newCharacter } from '@/core/characters/repository';
 import type { ResolvedContent } from '@/core/packages/repository';
-import { attributeArray, classItemOptions, classQuestions, computeDhSheet, domainCards, subclassDetails, subclassesOf } from '@/systems/daggerheart/character';
+import { ancestryFeatures, attributeArray, classItemOptions, classQuestions, computeDhSheet, domainCards, subclassDetails, subclassesOf } from '@/systems/daggerheart/character';
 import { abilityBonus, dhEquipment, itemFromEquipment, parseMarkdownTable } from '@/systems/daggerheart/equipment';
 
 // Dados fictícios: as fórmulas têm o mesmo formato das do pacote, com números de teste.
@@ -101,6 +101,14 @@ describe('fichas de Daggerheart (dados fictícios)', () => {
     expect(sheet.issues).toEqual([]);
     expect(subclassesOf(rules.contents[0]!.data)).toEqual(['Trilha Alfa', 'Trilha Beta']);
     expect(attributeArray(rules)).toEqual([3, 0, 0, 0, 0, -3]);
+  });
+
+  it('ancestryFeatures lê as duas habilidades na ordem do livro', () => {
+    const entry = { ...rules.contents[0]!.data, sections: [{ id: 'h', title: 'Habilidades de Ancestralidade', content: '**Primeira:** um.\n\n**Segunda:** dois.\n\nContinuação.' }] };
+    expect(ancestryFeatures(entry)).toEqual([
+      { name: 'Primeira', text: 'um.' },
+      { name: 'Segunda', text: 'dois.\n\nContinuação.' },
+    ]);
   });
 
   it('subclassDetails separa as habilidades fundamentais das que chegam com os níveis', () => {

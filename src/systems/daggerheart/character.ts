@@ -63,6 +63,18 @@ export function subclassesOf(entry: Entry | undefined): string[] {
   return (sec?.sections ?? []).map((s) => s.title);
 }
 
+/** Habilidades de ancestralidade, na ordem do livro: "**Nome:** texto" na seção "Habilidades de Ancestralidade". */
+export function ancestryFeatures(entry: Entry | undefined): { name: string; text: string }[] {
+  const sec = entry?.sections?.find((s) => normalizeSearch(s.title).startsWith('habilidades de ancestralidade'));
+  const out: { name: string; text: string }[] = [];
+  for (const block of (sec?.content ?? '').split(/\n\s*\n/)) {
+    const m = block.trim().match(/^\*\*(.+?):?\*\*:?\s*([\s\S]*)$/);
+    if (m) out.push({ name: m[1]!.replace(/:$/, '').trim(), text: m[2]!.trim() });
+    else if (out.length && block.trim()) out[out.length - 1]!.text += `\n\n${block.trim()}`;
+  }
+  return out;
+}
+
 export interface DhSubclass {
   name: string;
   /** Texto de abertura da subclasse (lema e atributo de conjuração). */

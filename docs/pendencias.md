@@ -111,7 +111,9 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
   (`carta-dominio`) e entram na ficha como habilidades com o texto, sem efeitos numéricos aplicados. Subir de nível aplica as conquistas
   do patamar (Experiência nova, marcações de atributos apagadas), as opções de avanço da tabela `avancos` do pacote
   (espaços por patamar; proficiência e multiclasse gastam as duas escolhas; subclasse e multiclasse se cortam), a
-  carta do nível e a troca opcional; as marcações ficam em `choices` (`dh.avancos.<patamar>`,
+  carta do nível e a troca opcional. Ancestralidade Mista no criador: duas ancestralidades, o nome que o
+  personagem usa (vai para a história e para o nome da ancestralidade) e as habilidades (a primeira de uma e a
+  segunda da outra) como habilidades da ficha; `choices['dh.ancestralidadeMista']` guarda as duas; as marcações ficam em `choices` (`dh.avancos.<patamar>`,
   `dh.atributosMarcados`, `dh.subclasse`, `dh.multiclasse`). Multiclasse não soma nível à classe nova: grava a
   classe, o domínio (cartas até a metade do nível, arredondada para cima) e a carta fundamental como habilidades;
   sem armadura equipada

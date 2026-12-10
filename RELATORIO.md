@@ -42,6 +42,8 @@ quando sai versão nova ("Atualizar agora").
   - item da classe vai para o inventário;
   - perguntas de origem e vínculos vão para a história;
   - prévia de cada subclasse no criador;
+  - Ancestralidade Mista (duas ancestralidades, primeira habilidade de uma e segunda da outra);
+  - distribuição de atributos sem repetir valores já usados;
   - subir de nível de uma vez: conquistas do patamar, opções de avanço marcadas como no guia de classe
     (inclusive multiclasse), limiares, carta de domínio do nível e troca opcional.
 - **B. Progressão do Tormenta20:** as escolhas do pacote aparecem ao subir de nível. Além disso:

@@ -12,7 +12,7 @@ import { contentsOfType, findContent, type SystemRules } from '@/core/characters
 import type { CharacterRecord } from '@/core/characters/types';
 import { notify } from '@/core/notifications/notify';
 import type { SystemAdapter } from '@/systems/types';
-import { attributeArray, classDomains, classItemOptions, classQuestions, DH_ATTRS, domainCards, subclassDetails } from '@/systems/daggerheart/character';
+import { ancestryFeatures, attributeArray, classDomains, classItemOptions, classQuestions, DH_ATTRS, domainCards, subclassDetails } from '@/systems/daggerheart/character';
 import { dhEquipment, itemFromEquipment, type DhEquipment } from '@/systems/daggerheart/equipment';
 import { Button, ButtonLink, Card, Field, Markdown, PageHeader, Select, TextArea, TextInput, uiStyles } from '@/shared/components/uiAll';
 import { createId } from '@/shared/utilities/ids';
@@ -59,6 +59,13 @@ export function DhCreatorPage({
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [bonds, setBonds] = useState('');
   const [classItem, setClassItem] = useState('');
+  // Ancestralidade Mista: segunda ancestralidade, nome escolhido e de qual vem a primeira habilidade.
+  const [mixed, setMixed] = useState(false);
+  const [race2, setRace2] = useState('');
+  const [mixName, setMixName] = useState('');
+  const [firstFrom, setFirstFrom] = useState<'a' | 'b'>('a');
+  // Atributos já distribuídos (os não escolhidos ficam em branco).
+  const [picked, setPicked] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -89,15 +96,35 @@ export function DhCreatorPage({
     set({ inventory: e ? [...keep, itemFromEquipment(e)] : keep });
   };
 
+  const raceA = findContent(rules, draft.race?.uid);
+  const raceB = mixed && race2 ? findContent(rules, race2) : undefined;
+  const featA = ancestryFeatures(raceA?.data);
+  const featB = ancestryFeatures(raceB?.data);
+  /** Habilidades da ancestralidade mista: a primeira de uma e a segunda da outra. */
+  type Feat = { rc: NonNullable<typeof raceA>; f: { name: string; text: string } | undefined };
+  const mixedFeatures: Feat[] =
+    raceA && raceB
+      ? firstFrom === 'a'
+        ? [{ rc: raceA, f: featA[0] }, { rc: raceB, f: featB[1] }]
+        : [{ rc: raceB, f: featB[0] }, { rc: raceA, f: featA[1] }]
+      : [];
+
   const finish = async () => {
     if (!draft.name.trim()) {
       notify.warning('Dê um nome ao personagem antes de criar.');
       setStep(originStep);
       return;
     }
+    if (mixed && !raceB) {
+      notify.warning('Escolha a segunda ancestralidade ou desmarque "Ancestralidade mista".');
+      setStep(STEPS.findIndex((x) => x.id === 'heranca'));
+      return;
+    }
     setSaving(true);
     try {
       const abilities = [...draft.abilities];
+      for (const { rc, f } of mixedFeatures) if (f) abilities.push({ id: createId(), uid: rc.uid, name: f.name, source: `Ancestralidade (${rc.title})`, level: 1, notes: f.text });
+      const mixLabel = raceA && raceB ? mixName.trim() || `${raceA.title}-${raceB.title}` : '';
       for (const uid of cards) {
         const rc = cardOptions.find((c) => c.uid === uid);
         if (rc) abilities.push({ id: createId(), uid: rc.uid, name: rc.title, source: `Carta de domínio (${String(rc.data.mechanics?.fields?.dominio ?? '')})`, level: Number(rc.data.mechanics?.fields?.nivel) || 1 });
@@ -106,6 +133,7 @@ export function DhCreatorPage({
       const answered = questions.origem.filter((q) => answers[q]?.trim());
       const story = [
         draft.story,
+        mixLabel && `**Ancestralidade:** ${mixLabel} (${raceA!.title} e ${raceB!.title})`,
         gender.trim() && `**Gênero e pronomes:** ${gender.trim()}`,
         appearance.trim() && `## Aparência\n\n${appearance.trim()}`,
         answered.length > 0 && `## Origem\n\n${answered.map((q) => `**${q}**\n${answers[q]!.trim()}`).join('\n\n')}`,
@@ -115,7 +143,9 @@ export function DhCreatorPage({
         .join('\n\n');
       const hope = Number(rules.formulas.esperancaInicial);
       const resources = Number.isFinite(hope) ? { ...draft.resources, esperanca: { current: hope, temp: 0 } } : draft.resources;
-      const rec = await saveCharacter({ ...draft, name: draft.name.trim(), abilities, inventory, story, resources, experiences: experiences.filter((x) => x.name.trim()) }, `Personagem "${draft.name.trim()}" criado`, 'criar');
+      const race = mixLabel && draft.race ? { ...draft.race, name: mixLabel } : draft.race;
+      const choices = raceA && raceB ? { ...(draft.choices ?? {}), 'dh.ancestralidadeMista': [raceA.uid, raceB.uid] } : draft.choices;
+      const rec = await saveCharacter({ ...draft, race, choices, name: draft.name.trim(), abilities, inventory, story, resources, experiences: experiences.filter((x) => x.name.trim()) }, `Personagem "${draft.name.trim()}" criado`, 'criar');
       notify.success('Personagem criado.');
       navigate(`/personagens/${rec.id}`);
     } catch (e) {
@@ -125,9 +155,21 @@ export function DhCreatorPage({
   };
 
   const current = STEPS[step]!;
-  const used = DH_ATTRS.map((a) => draft.baseAttributes[a.id] ?? 0);
   const remaining = arr ? [...arr] : null;
-  if (remaining) for (const v of used) { const i = remaining.indexOf(v); if (i >= 0) remaining.splice(i, 1); }
+  if (remaining) for (const v of Object.values(picked)) { const i = remaining.indexOf(v); if (i >= 0) remaining.splice(i, 1); }
+  /** Valores que ainda cabem no atributo: os que sobraram da distribuição e o que ele já tem. */
+  const valuesFor = (id: string) => {
+    const left = [...(remaining ?? [])];
+    if (picked[id] !== undefined) left.push(picked[id]!);
+    return [...new Set(left)].sort((x, y) => y - x);
+  };
+  const pickAttr = (id: string, raw: string) => {
+    const next = { ...picked };
+    if (raw === '') delete next[id];
+    else next[id] = Number(raw);
+    setPicked(next);
+    set({ attributeMethod: 'pontos', baseAttributes: Object.fromEntries(DH_ATTRS.map((a) => [a.id, next[a.id] ?? 0])) });
+  };
 
   return (
     <>
@@ -221,7 +263,35 @@ export function DhCreatorPage({
             <div className={s.split}>
               <div>
                 <h3 className={s.subTitle}>Ancestralidade{draft.race ? `: ${draft.race.name}` : ''}</h3>
-                <ContentList contents={ancestries} selected={draft.race?.uid} label="Buscar ancestralidades" onSelect={(rc) => set({ race: refOf(rc) })} />
+                <ContentList contents={ancestries} selected={draft.race?.uid} label="Buscar ancestralidades" onSelect={(rc) => (set({ race: refOf(rc) }), rc.uid === race2 && setRace2(''))} />
+                <label className={s.inlineCheck}>
+                  <input type="checkbox" checked={mixed} onChange={(e) => setMixed(e.target.checked)} />
+                  Ancestralidade mista (o personagem descende de duas ancestralidades)
+                </label>
+                {mixed && (
+                  <div className={s.mixBox}>
+                    <h4 className={s.subclassPart}>Segunda ancestralidade{raceB ? `: ${raceB.title}` : ''}</h4>
+                    <ContentList contents={ancestries.filter((x) => x.uid !== draft.race?.uid)} selected={race2} label="Buscar a segunda ancestralidade" onSelect={(rc) => setRace2(rc.uid)} />
+                    <Field label="Como o personagem se vê" htmlFor="c-mix" help="Ex.: “goblinorc” ou “goblin (com sangue de orc)”. Vai para a história.">
+                      <TextInput id="c-mix" value={mixName} onChange={(e) => setMixName(e.target.value)} />
+                    </Field>
+                    {raceA && raceB && (
+                      <fieldset className={s.subclassGroup}>
+                        <legend className={s.subclassPart}>Habilidades: a primeira de uma ancestralidade e a segunda da outra</legend>
+                        {(['a', 'b'] as const).map((k) => {
+                          const [x, y] = k === 'a' ? [raceA, raceB] : [raceB, raceA];
+                          const [fx, fy] = k === 'a' ? [featA[0], featB[1]] : [featB[0], featA[1]];
+                          return (
+                            <label key={k} className={s.inlineCheck}>
+                              <input type="radio" name="dh-mix" checked={firstFrom === k} onChange={() => setFirstFrom(k)} />
+                              {fx?.name ?? '?'} ({x.title}) e {fy?.name ?? '?'} ({y.title})
+                            </label>
+                          );
+                        })}
+                      </fieldset>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <h3 className={s.subTitle}>Comunidade{draft.origin ? `: ${draft.origin.name}` : ''}</h3>
@@ -241,16 +311,13 @@ export function DhCreatorPage({
             ) : (
               <p className={uiStyles.muted}>O pacote ativo não define a distribuição de atributos; os valores são livres.</p>
             )}
-            <div className={s.formGrid}>
+            <div className={s.attrGrid}>
               {DH_ATTRS.map((a) => (
                 <Field key={a.id} label={a.label} htmlFor={`c-attr-${a.id}`}>
                   {arr ? (
-                    <Select
-                      id={`c-attr-${a.id}`}
-                      value={draft.baseAttributes[a.id] ?? 0}
-                      onChange={(e) => set({ attributeMethod: 'pontos', baseAttributes: { ...draft.baseAttributes, [a.id]: Number(e.target.value) } })}
-                    >
-                      {[...new Set(arr)].sort((x, y) => y - x).map((v) => (
+                    <Select id={`c-attr-${a.id}`} value={picked[a.id] ?? ''} onChange={(e) => pickAttr(a.id, e.target.value)}>
+                      <option value="">—</option>
+                      {valuesFor(a.id).map((v) => (
                         <option key={v} value={v}>
                           {signed(v)}
                         </option>
@@ -328,7 +395,8 @@ export function DhCreatorPage({
         )}
 
         {current.id === 'origem' && (
-          <div className={s.formGrid}>
+          <>
+          <div className={s.originGrid}>
             <Field label="Nome do personagem" htmlFor="c-name">
               <TextInput id="c-name" value={draft.name} onChange={(e) => set({ name: e.target.value })} autoComplete="off" />
             </Field>
@@ -336,18 +404,22 @@ export function DhCreatorPage({
               <TextInput id="c-gender" value={gender} onChange={(e) => setGender(e.target.value)} />
             </Field>
             <Field label="Conceito" htmlFor="c-concept" help="Uma frase sobre quem é o personagem.">
-              <TextArea id="c-concept" rows={2} value={draft.concept ?? ''} onChange={(e) => set({ concept: e.target.value })} />
+              <TextArea id="c-concept" rows={3} value={draft.concept ?? ''} onChange={(e) => set({ concept: e.target.value })} />
             </Field>
             <Field label="Aparência e postura" htmlFor="c-look" help="Use as opções de descrição da ficha da classe ou crie as suas.">
               <TextArea id="c-look" rows={3} value={appearance} onChange={(e) => setAppearance(e.target.value)} />
             </Field>
-            {questions.origem.length === 0 && <p className={uiStyles.muted}>{classRc ? 'A classe não traz perguntas de origem no pacote.' : 'Escolha a classe para ver as perguntas de origem.'}</p>}
+          </div>
+          <h3 className={s.subTitle}>Perguntas de origem</h3>
+          {questions.origem.length === 0 && <p className={uiStyles.muted}>{classRc ? 'A classe não traz perguntas de origem no pacote.' : 'Escolha a classe para ver as perguntas de origem.'}</p>}
+          <div className={s.questionList}>
             {questions.origem.map((q, i) => (
               <Field key={q} label={q} htmlFor={`c-q-${i}`}>
                 <TextArea id={`c-q-${i}`} rows={2} value={answers[q] ?? ''} onChange={(e) => setAnswers({ ...answers, [q]: e.target.value })} />
               </Field>
             ))}
           </div>
+          </>
         )}
 
         {current.id === 'experiencias' && (
