@@ -210,3 +210,14 @@
 .dcRow { display: grid; gap: 2px; }
 .dcItem { font-size: var(--text-sm); }
 .strike { display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); }
+
+/* Cartas de domínio (Daggerheart) */
+.dhCardsTop { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; justify-content: space-between; }
+.dhCardList { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-2); }
+.dhCard { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.dhReserve .dhCard { border-style: dashed; }
+.dhCardHead { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; }
+.dhCardHead a { font-weight: 600; }
+.dhCardActions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.dhChoices { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.dhChoices legend { padding: 0; margin-bottom: var(--space-1); color: var(--text-muted); }

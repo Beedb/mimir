@@ -15,6 +15,7 @@ import { findContent, findTable, parseNumber, type SystemRules } from '@/core/ch
 import { evaluateNumber } from '@/core/rules-engine';
 import { createId, normalizeSearch } from '@/shared/utilities/ids';
 import { classDomains, computeDhSheet, DH_ATTRS, domainCards, subclassDetails } from './character';
+import { domainCardState, HAND_MAX, isDomainCard, RESERVE } from './cards';
 
 export const MARKS = (tier: number) => `dh.avancos.${tier}`;
 export const ATTR_MARKS = 'dh.atributosMarcados';
@@ -305,6 +306,12 @@ export function applyDhLevelUp(c: CharacterRecord, rules: SystemRules, plan: DhL
     }
   }
 
+  // Mão cheia (5 cartas ativas): as cartas novas que passarem do limite vão para a reserva.
+  const added = abilities.filter((a) => !c.abilities.some((x) => x.id === a.id) && isDomainCard(rules, a.uid) && !isDomainCard(rules, a.uid)!.mechanics?.fields?.foraDoLimite);
+  const over = Math.max(0, domainCardState({ ...c, abilities, choices }, rules, false, 1).hand - HAND_MAX);
+  const reserved = over ? added.slice(-over) : [];
+  if (reserved.length) choices[RESERVE] = [...(choices[RESERVE] ?? []), ...reserved.map((a) => a.id)];
+
   const classes = c.classes.map((x, i) => (i === 0 ? { ...x, levels: x.levels + 1 } : x));
   const next = { ...c, classes, level, choices, attributeBonuses, modifiers, experiences, abilities };
   // PV e PF novos entram livres.
@@ -317,7 +324,7 @@ export function applyDhLevelUp(c: CharacterRecord, rules: SystemRules, plan: DhL
     if (st && b && r.max > b.max) resources[r.id] = { ...st, current: st.current + (r.max - b.max) };
   }
 
-  const summary = `Subiu para o nível ${level} (${tier}º patamar): ${[...done, card ? `carta ${card.name}` : ''].filter(Boolean).join('; ')}${swapped}`;
+  const summary = `Subiu para o nível ${level} (${tier}º patamar): ${[...done, card ? `carta ${card.name}` : ''].filter(Boolean).join('; ')}${swapped}${reserved.length ? ` (mão cheia: ${reserved.map((a) => a.name).join(', ')} na reserva)` : ''}`;
   return { patch: { classes, level, choices, attributeBonuses, modifiers, experiences, abilities, resources }, summary };
 }
 

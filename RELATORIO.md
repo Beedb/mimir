@@ -44,6 +44,10 @@ quando sai versão nova ("Atualizar agora").
   - prévia de cada subclasse no criador;
   - Ancestralidade Mista (duas ancestralidades, primeira habilidade de uma e segunda da outra);
   - distribuição de atributos sem repetir valores já usados;
+  - cartas de domínio na ficha: mão (5 ativas) e reserva, troca de graça no descanso ou marcando PF, botões de
+    custo (Esperança e PF), "uma vez por descanso", marcadores, situações (Em Frenesi…), escolhas da carta
+    (Vitalidade, Mestre do Ofício) e bônus aplicados (Dom do domínio com 4 cartas na mão, limiares, Evasão,
+    Armadura, ataque, dano, conjuração), transcritos em `scripts/lib/dh-cartas.mjs`;
   - subir de nível de uma vez: conquistas do patamar, opções de avanço marcadas como no guia de classe
     (inclusive multiclasse), limiares, carta de domínio do nível e troca opcional.
 - **B. Progressão do Tormenta20:** as escolhas do pacote aparecem ao subir de nível. Além disso:
@@ -64,7 +68,7 @@ e **não são distribuídos** porque contêm texto dos livros.
 
 | Pacote | Versão | Entradas | Conteúdo |
 |---|---|---|---|
-| `daggerheart-basico.json` | 0.3.0 | 454 | 71 regras, 9 classes, 18 ancestralidades, 9 comunidades, 133 adversários, 19 ambientes, 6 cenários e 189 cartas de domínio |
+| `daggerheart-basico.json` | 0.4.0 | 454 | 71 regras, 9 classes, 18 ancestralidades, 9 comunidades, 133 adversários, 19 ambientes, 6 cenários e 189 cartas de domínio |
 | `tormenta20-basico.json` | 1.16.0 | 1295 | 17 raças, 14 classes, 35 origens, 20 divindades, 29 perícias, 493 poderes, 198 magias, 80 ameaças, 154 itens mágicos, equipamento, locais e regras |
 
 Os geradores ficam em `scripts/`:
@@ -88,8 +92,8 @@ O pacote do Daggerheart sai sem avisos e sem pendências. No cofre:
 
 ### Daggerheart
 
-- **Efeitos das cartas de domínio na ficha.** As cartas entram como habilidades com o texto, mas os números
-  delas (bônus, custos) não são aplicados.
+- **Cartas com efeito só no texto.** Bônus que valem para aliados, contra um alvo ou numa rolagem só ("+2
+  na rolagem", dados de dano extra) continuam no texto da carta; a ficha aplica os bônus fixos e os de situação.
 - **Personagem sem armadura.** Os limiares mostram só o nível, porque a regra para isso não está no pacote.
 - **Conferir os rótulos com a edição em português usada** ("Patamar", "Pontos de fadiga", "Limiares de
   dano"…).

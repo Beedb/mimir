@@ -18,6 +18,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
 import { parseCalloutSheets, parseStatblock } from './lib/daggerheart-statblock.mjs';
+import { CARD_EFFECTS, cardCosts, cardPerRest } from './lib/dh-cartas.mjs';
 
 const ROOT = process.argv[2];
 const OUT = process.argv[3];
@@ -25,7 +26,7 @@ if (!ROOT || !OUT) {
   console.error('Uso: node scripts/obsidian-daggerheart.mjs "<pasta Daggerheart>" "<saida.json>"');
   process.exit(1);
 }
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const SUMARIO = '0 - Sumario/Sumario.md';
 
 // ---------------------------------------------------------------- utilidades
@@ -517,11 +518,22 @@ function domainCards(rel, base) {
       title: m[1].trim(),
       summary: summaryOf(text),
       sections: [{ id: 'descricao', title: 'Descrição', content: `*Nível ${hm[1]} · ${hm[2]} · Custo de troca ${hm[3]}*\n\n${text}` }],
-      mechanics: { fields: { dominio: domain, nivel: Number(hm[1]), tipoCarta: hm[2], custoRecordar: Number(hm[3]) } },
+      mechanics: cardMechanics(slug(m[1].trim()), text, { dominio: domain, nivel: Number(hm[1]), tipoCarta: hm[2], custoRecordar: Number(hm[3]) }),
     });
     n++;
   }
   return n;
+}
+
+/** Campos e modificadores de uma carta: custos e "uma vez por descanso" lidos do texto; o resto de `dh-cartas.mjs`. */
+function cardMechanics(id, text, fields) {
+  const { modifiers, ...extra } = CARD_EFFECTS[id] ?? {};
+  const custos = cardCosts(text);
+  const porDescanso = cardPerRest(text);
+  return {
+    fields: { ...fields, ...(custos.length ? { custos } : {}), ...(porDescanso ? { porDescanso } : {}), ...extra },
+    ...(modifiers?.length ? { modifiers } : {}),
+  };
 }
 
 /** Nota inteira: um assunto por título de nível 1 (ou um só, se não houver). */

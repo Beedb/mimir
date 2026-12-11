@@ -37,6 +37,7 @@ export const daggerheart: SystemAdapter = {
     { key: 'proficiencia', label: 'Proficiência', description: 'Número de dados de dano das armas.' },
     { key: 'limiarMaior', label: 'Limiar maior', description: 'Limiar base da armadura + nível.' },
     { key: 'limiarGrave', label: 'Limiar grave', description: 'Limiar base da armadura + nível.' },
+    { key: 'conjuracao', label: 'Conjuração', description: 'Atributo de conjuração da subclasse e bônus das cartas.' },
   ],
   sheetBlocks: [
     { id: 'identidade', label: 'Identidade', kind: 'identity' },

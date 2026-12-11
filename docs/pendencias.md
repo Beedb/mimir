@@ -108,7 +108,9 @@ As oito fases planejadas estão implementadas. A fase 9 está em proposta: veja 
 - Progressão do T20: `choices` de poder oferecem os poderes da classe (e os outros poderes do pacote) ao subir de
   nível." Poderes adicionados direto no bloco de habilidades (fora do subir de nível) não perguntam atributo/perícia. Pré-requisitos fora dos formatos legíveis não são verificados.
 - Daggerheart: fichas de personagem com os números de `rules` do pacote. Cartas de domínio vêm do pacote
-  (`carta-dominio`) e entram na ficha como habilidades com o texto, sem efeitos numéricos aplicados. Subir de nível aplica as conquistas
+  (`carta-dominio`); a ficha separa mão (5) e reserva, aplica os bônus transcritos em `scripts/lib/dh-cartas.mjs`
+  (condições de domínio na mão, situação, armadura e escolha da carta) e oferece os custos lidos do texto. Bônus
+  para aliados, contra um alvo ou de uma rolagem só ficam no texto. Subir de nível aplica as conquistas
   do patamar (Experiência nova, marcações de atributos apagadas), as opções de avanço da tabela `avancos` do pacote
   (espaços por patamar; proficiência e multiclasse gastam as duas escolhas; subclasse e multiclasse se cortam), a
   carta do nível e a troca opcional. Ancestralidade Mista no criador: duas ancestralidades, o nome que o

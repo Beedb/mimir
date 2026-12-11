@@ -218,6 +218,8 @@ export interface ComputedSheet {
   nextLevelXp: number | null;
   /** Situações ligáveis na ficha (fúria, postura, alvo desprevenido…) e o valor atual (0 = desligada). */
   situations?: SheetSituation[];
+  /** Cartas de domínio (Daggerheart): mão, reserva e efeitos. */
+  domainCards?: { hand: number; handMax: number; cards: SheetDomainCard[] };
   /** Bônus em testes de resistência contra efeitos específicos (medo, veneno, magia…). */
   resistances?: SheetResistance[];
   /** Deslocamentos especiais (voo, natação, escalada…), em metros. */
@@ -292,6 +294,35 @@ export interface SheetStrike {
   /** Só com armas de arremesso (Ricocheteante); avisa se a arma base não é. */
   thrownOnly?: boolean;
   thrownMismatch?: boolean;
+}
+
+export interface SheetDomainCard {
+  abilityId: string;
+  uid?: string;
+  name: string;
+  domain: string;
+  level: number;
+  kind: string;
+  /** Custo de troca (PF para trazer da reserva fora de um descanso). */
+  swapCost: number;
+  inHand: boolean;
+  /** Foi para a reserva de vez (não volta para a mão). */
+  permanentReserve: boolean;
+  /** A carta manda ir para a reserva de vez depois de escolhida. */
+  goesToPermanentReserve: boolean;
+  /** Não conta para o limite da mão e não vai para a reserva. */
+  outsideLimit: boolean;
+  costs: { resource: string; amount: number }[];
+  /** "descanso" ou "descanso longo", quando a carta é usada uma vez por descanso. */
+  perRest?: string;
+  used: boolean;
+  /** Marcadores (ou o valor do dado) na carta, quando ela guarda marcadores. */
+  markers?: number;
+  choices?: { key: string; label: string; on: boolean }[];
+  choiceCount?: number;
+  /** Bônus nas Experiências ("+3 em uma ou +2 em duas"); applied = já aplicado. */
+  experiences?: { applied: boolean };
+  effects: { label: string; active: boolean; hint?: string }[];
 }
 
 export interface SheetSituation {

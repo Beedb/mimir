@@ -62,4 +62,19 @@ test('cria um personagem de Daggerheart com pacote fictício', async ({ page }) 
   await expect(lv).toBeHidden();
   await expect(page.getByLabel('Pontos de Vida: 5 de 5')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Muralha de Ensaio' })).toBeVisible();
+
+  // Cartas de domínio: mão e reserva, troca pagando PF, custo de Esperança e situação da carta.
+  const cards = page.getByRole('region', { name: 'Cartas de domínio', exact: true });
+  await expect(cards.getByText('Mão: 1/5 cartas ativas')).toBeVisible();
+  await expect(cards.getByText('+1 Evasão')).toBeVisible();
+  await page.getByRole('button', { name: 'Firme de ensaio' }).click();
+  await expect(page.getByRole('button', { name: 'Firme de ensaio' })).toHaveAttribute('aria-pressed', 'true');
+  const muralha = cards.getByRole('listitem').filter({ hasText: 'Muralha de Ensaio' });
+  await muralha.getByRole('button', { name: 'Gastar 1 Esperança' }).click();
+  await expect(page.getByLabel('Esperança: 0 de 4')).toBeVisible();
+  await muralha.getByRole('button', { name: 'Para a reserva' }).click();
+  await expect(cards.getByText('Mão: 0/5 cartas ativas')).toBeVisible();
+  await cards.getByRole('list', { name: 'Reserva' }).getByRole('button', { name: 'Trocar agora (marcar 2 PF)' }).click();
+  await expect(cards.getByText('Mão: 1/5 cartas ativas')).toBeVisible();
+  await expect(page.getByLabel('Pontos de Fadiga: 1 de 3')).toBeVisible();
 });

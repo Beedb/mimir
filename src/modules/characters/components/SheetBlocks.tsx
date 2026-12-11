@@ -17,6 +17,7 @@ import { abilityFromContent, customItem, itemFromContent, spellFromContent } fro
 import { signed } from '../useCharacterData';
 import { CommitInput, CommitTextArea } from './Commit';
 import { ContentPickerDialog } from './ContentPicker';
+import { DhCards } from './DhCards';
 import { IssueList } from './IssueList';
 import { spendTogether, TargetPanel, useAttack, type Targeting } from './TargetPanel';
 import { RANGE_METERS } from '@/systems/tormenta20/targeting';
@@ -978,8 +979,12 @@ function UsesList({ c, sheet, adapter, update, roll, reroll, targeting }: Pick<B
 export function AbilitiesBlock({ c, sheet, rules, update, adapter, roll, reroll, targeting }: BlockProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [name, setName] = useState('');
+  const dh = adapter.character?.creator === 'daggerheart';
+  const cardIds = new Set(sheet.domainCards?.cards.map((x) => x.abilityId));
+  const abilities = c.abilities.filter((a) => !cardIds.has(a.id));
   return (
     <>
+      {dh && <DhCards c={c} sheet={sheet} rules={rules} update={update} />}
       <UsesList c={c} sheet={sheet} adapter={adapter} update={update} roll={roll} reroll={reroll} targeting={targeting} />
       {sheet.classFeatures.length > 0 && (
         <>
@@ -996,9 +1001,9 @@ export function AbilitiesBlock({ c, sheet, rules, update, adapter, roll, reroll,
           </ul>
         </>
       )}
-      <h4 className={s.blockSub}>Poderes e habilidades</h4>
+      <h4 className={s.blockSub}>{dh ? 'Outras habilidades' : 'Poderes e habilidades'}</h4>
       <ul className={s.featureList}>
-        {c.abilities.map((a) => (
+        {abilities.map((a) => (
           <li key={a.id}>
             <NameLink system={c.system} uid={a.uid}>
               {a.name}
@@ -1010,11 +1015,13 @@ export function AbilitiesBlock({ c, sheet, rules, update, adapter, roll, reroll,
           </li>
         ))}
       </ul>
-      {!c.abilities.length && <p className={uiStyles.muted}>Nenhum poder escolhido.</p>}
+      {!abilities.length && <p className={uiStyles.muted}>{dh ? 'Nenhuma outra habilidade.' : 'Nenhum poder escolhido.'}</p>}
       <div className={uiStyles.row}>
-        <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
-          Poder do pacote
-        </Button>
+        {!dh && (
+          <Button size="sm" icon="plus" onClick={() => setPickerOpen(true)}>
+            Poder do pacote
+          </Button>
+        )}
         <form
           className={uiStyles.row}
           onSubmit={(e) => {

@@ -51,7 +51,7 @@ export function daggerheartTestPackage(): PackageInput {
       { id: 'armas-principais', type: 'regra', title: 'Armas de Ensaio', category: 'equipamento', sections: [{ id: 'p1', title: '1º Patamar (Nível 1)', content: weaponTable }] },
       { id: 'armaduras', type: 'regra', title: 'Armaduras de Ensaio', category: 'equipamento', sections: [{ id: 'p1', title: '1º Patamar (Nível 1)', content: armorTable }] },
       { id: 'carta-nevoa-1', type: 'carta-dominio', title: 'Véu de Ensaio', category: 'cartas', sections: [], mechanics: { fields: { dominio: 'Névoa', nivel: 1 } } },
-      { id: 'carta-pedra-2', type: 'carta-dominio', title: 'Muralha de Ensaio', category: 'cartas', sections: [], mechanics: { fields: { dominio: 'Pedra', nivel: 2 } } },
+      { id: 'carta-pedra-2', type: 'carta-dominio', title: 'Muralha de Ensaio', category: 'cartas', sections: [], mechanics: { fields: { dominio: 'Pedra', nivel: 2, custoRecordar: 2, custos: ['esperanca|1'], situacoes: ['firme|Firme de ensaio'] }, modifiers: [{ target: 'evasao', op: 'add', value: '1', condition: 'situacao.firme > 0' }] } },
     ],
     rules: {
       formulas: {

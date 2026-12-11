@@ -24,8 +24,9 @@ domínio, armas/armadura e subir de nível.
   de domínio vêm do pacote (entradas `carta-dominio`, com domínio, nível, tipo e custo de troca) e o criador
   oferece as dos domínios da classe. Subir de nível (pacote v0.3.0, `src/systems/daggerheart/levelUp.ts`):
   conquistas do patamar, opções de avanço marcadas como no guia de classe (tabela `avancos` do pacote), limiares,
-  carta de domínio do nível e troca opcional, aplicados de uma vez. Falta: efeitos numéricos das cartas aplicados
-  na ficha (hoje entram como habilidades com o texto).
+  carta de domínio do nível e troca opcional, aplicados de uma vez. Cartas na ficha (pacote v0.4.0,
+  `src/systems/daggerheart/cards.ts`): mão e reserva, custo de troca, custos de Esperança/PF, usos por descanso,
+  marcadores, situações e bônus das cartas aplicados.
 
 ### B. Progressão automática do Tormenta20
 Aplicar as escolhas de progressão (`choices`) ao subir de nível, verificar pré-requisitos de poderes e somar

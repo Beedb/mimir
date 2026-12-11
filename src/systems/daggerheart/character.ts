@@ -12,6 +12,7 @@ import type { Entry } from '@/core/packages/schema';
 import { normalizeSearch } from '@/shared/utilities/ids';
 import type { AttributeDef, CharacterSupport, ComputedSheet, SheetAttack, SheetIssue } from '../types';
 import { abilityBonus, parseThresholds } from './equipment';
+import { domainCardState, HAND_MAX } from './cards';
 
 export const DH_ATTRS: AttributeDef[] = [
   { id: 'agi', label: 'Agilidade', abbr: 'AGI' },
@@ -101,6 +102,18 @@ export function subclassDetails(entry: Entry | undefined): DhSubclass[] {
 }
 
 /**
+ * Atributo de conjuração da subclasse: o campo da subclasse ou, no guia da classe, a linha
+ * "**Atributo de conjuração:** X" da subclasse escolhida.
+ */
+export function spellcastAttribute(entry: Entry | undefined, subclass: string): string | undefined {
+  const field = fieldsOf(entry).atributoConjuracao;
+  if (field) return dhAttributeId(String(field));
+  const sub = subclassDetails(entry).find((x) => normalizeSearch(x.name) === normalizeSearch(subclass));
+  const m = sub?.intro.match(/Atributo de conjura[çc][ãa]o:?\**:?\s*([^\n.;]+)/i);
+  return m ? dhAttributeId(m[1]!.replace(/\*/g, '').trim()) : undefined;
+}
+
+/**
  * Perguntas de origem e de vínculo da classe: listas sob "**Perguntas de Origem**" e
  * "**Vínculos**" (callouts do guia da classe), em qualquer seção do assunto.
  */
@@ -175,9 +188,13 @@ export function computeDhSheet(c: CharacterRecord, rules: SystemRules, missing: 
     }
   }
 
+  // Cartas de domínio: mão, reserva e efeitos (a condição de PF usa o recurso guardado; sem registro, está livre).
+  const cards = domainCardState(c, rules, hasArmor, c.resources.fadiga ? c.resources.fadiga.current : 1);
+  issues.push(...cards.issues);
+
   const attributes = DH_ATTRS.map((a) => {
     const base = c.baseAttributes[a.id] ?? 0;
-    const bonus = (c.attributeBonuses[a.id] ?? 0) + (itemAttr[a.id] ?? 0);
+    const bonus = (c.attributeBonuses[a.id] ?? 0) + (itemAttr[a.id] ?? 0) + (cards.attributes[a.id] ?? 0);
     return { id: a.id, label: a.label, abbr: a.abbr, base, bonus, total: base + bonus };
   });
   const atributos = Object.fromEntries(attributes.map((a) => [a.id, a.total]));
@@ -194,12 +211,16 @@ export function computeDhSheet(c: CharacterRecord, rules: SystemRules, missing: 
   };
 
   const modifiers: Modifier[] = c.modifiers.map((m) => ({ target: m.target, op: m.op, value: m.value, condition: m.condition, source: m.source || 'Personalizado' }));
+  modifiers.push(...cards.derived);
+  // Testes de conjuração: atributo de conjuração da subclasse mais os bônus das cartas.
+  const castAttr = c.subclass ? spellcastAttribute(findContent(rules, c.subclass.uid)?.data, c.subclass.name) : undefined;
+  if (castAttr) modifiers.push({ target: 'conjuracao', op: 'add', value: String(atributos[castAttr] ?? 0), source: `Atributo de conjuração (${DH_ATTRS.find((a) => a.id === castAttr)!.label})` }, ...cards.conjuracao);
   const derived = computeDerived({ context, formulas, modifiers: modifiers.filter((m) => m.target !== 'ataque' && m.target !== 'dano'), overrides: c.overrides });
   for (const e of derived.errors) issues.push({ id: `formula:${e.key}`, state: 'warning', message: `Fórmula "${e.key}": ${e.message}` });
   const ctx: EvalContext = { ...context, ...derived.values };
 
   // Ataques: teste = atributo da arma; dano = Proficiência × dado da arma.
-  const prof = Number.isFinite(derived.values.proficiencia) ? derived.values.proficiencia! : 1;
+  const prof = (Number.isFinite(derived.values.proficiencia) ? derived.values.proficiencia! : 1) + cards.proficienciaDano;
   const attacks: SheetAttack[] = c.inventory
     .filter((it) => it.kind === 'arma' && it.equipped)
     .map((it) => {
@@ -207,11 +228,12 @@ export function computeDhSheet(c: CharacterRecord, rules: SystemRules, missing: 
       const attr = dhAttributeId(String(f.atributo ?? ''));
       const dano = String(f.dano ?? '');
       const m = dano.match(/^(\d*)d(\d+)([+-]\d+)?\s*(.*)$/i);
-      const damage = m ? `${prof * (Number(m[1]) || 1)}d${m[2]}${m[3] ?? ''}` : dano;
+      const flat = (m?.[3] ? Number(m[3]) : 0) + cards.dano;
+      const damage = m ? `${prof * (Number(m[1]) || 1)}d${m[2]}${flat ? (flat > 0 ? `+${flat}` : flat) : ''}` : dano;
       return {
         itemId: it.id,
         name: it.name,
-        attack: attr ? atributos[attr]! : 0,
+        attack: (attr ? atributos[attr]! : 0) + cards.ataque,
         damage,
         range: String(f.alcance ?? '') || undefined,
         damageType: m?.[4] || undefined,
@@ -258,6 +280,8 @@ export function computeDhSheet(c: CharacterRecord, rules: SystemRules, missing: 
     load: { used: 0, max: null },
     issues: finalIssues,
     state: worstState(finalIssues.map((i) => i.state)),
+    ...(cards.situations.length ? { situations: cards.situations } : {}),
+    ...(cards.cards.length ? { domainCards: { hand: cards.hand, handMax: HAND_MAX, cards: cards.cards } } : {}),
     context: ctx,
     levelByXp: null,
     nextLevelXp: null,
